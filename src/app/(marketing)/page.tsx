@@ -45,36 +45,42 @@ export default function LandingPage() {
         </div>
 
         {/* Hero Wireframe Graphic */}
-        <div className="mt-20 w-full max-w-5xl mx-auto bg-zinc-100 p-4 md:p-8 rounded-sm">
-          <div className="w-full aspect-[16/9] bg-white shadow-sm flex pt-1 px-1">
+        <div className="mt-20 w-full max-w-5xl mx-auto bg-zinc-100 p-4 md:p-8 rounded-sm group cursor-default">
+          <div className="w-full aspect-[16/9] bg-white shadow-sm flex pt-1 px-1 transition-all duration-1000 group-hover:shadow-2xl group-hover:-translate-y-2">
              {/* Sidebar */}
-             <div className="w-1/4 h-full border-r border-zinc-100 p-6 flex flex-col gap-6">
-                <div className="w-1/2 h-3 bg-zinc-200"></div>
+             <div className="w-1/4 h-full border-r border-zinc-100 p-6 flex flex-col gap-6 relative overflow-hidden">
+                <div className="w-1/2 h-3 bg-zinc-200 transition-colors duration-500 group-hover:bg-zinc-300"></div>
                 <div className="flex flex-col gap-3">
-                  <div className="w-full h-8 bg-zinc-100"></div>
-                  <div className="w-3/4 h-8 bg-zinc-100"></div>
-                  <div className="w-5/6 h-8 bg-zinc-100"></div>
+                  <div className="w-full h-8 bg-zinc-100 animate-pulse [animation-duration:3s] group-hover:animate-none group-hover:bg-zinc-200 transition-colors duration-500"></div>
+                  <div className="w-3/4 h-8 bg-zinc-100 animate-pulse [animation-duration:3s] [animation-delay:500ms] group-hover:animate-none group-hover:bg-zinc-200 transition-colors duration-500"></div>
+                  <div className="w-5/6 h-8 bg-zinc-100 animate-pulse [animation-duration:3s] [animation-delay:1000ms] group-hover:animate-none group-hover:bg-zinc-200 transition-colors duration-500"></div>
                 </div>
-                <div className="w-full h-8 bg-zinc-100 mt-auto"></div>
+                <div className="w-full h-8 bg-zinc-100 mt-auto animate-pulse group-hover:animate-none group-hover:scale-105 transition-transform duration-500 origin-left"></div>
              </div>
              {/* Content Area */}
-             <div className="w-3/4 h-full flex flex-col p-6">
+             <div className="w-3/4 h-full flex flex-col p-6 relative">
                 <div className="flex gap-4">
-                  <div className="h-16 flex-1 bg-zinc-200 flex flex-col justify-end p-3"><div className="w-3/4 h-2 bg-black"></div></div>
-                  <div className="h-16 flex-1 bg-zinc-200 flex flex-col justify-end p-3"><div className="w-3/4 h-2 bg-black"></div></div>
-                  <div className="h-16 flex-1 bg-zinc-200 flex flex-col justify-end p-3"><div className="w-3/4 h-2 bg-black"></div></div>
+                  <div className="h-16 flex-1 bg-zinc-200 flex flex-col justify-end p-3 animate-pulse [animation-duration:2.5s] group-hover:animate-none group-hover:-translate-y-1 group-hover:shadow-md transition-all duration-500 delay-100">
+                    <div className="w-3/4 h-2 bg-black opacity-30 group-hover:opacity-100 transition-opacity duration-500"></div>
+                  </div>
+                  <div className="h-16 flex-1 bg-zinc-200 flex flex-col justify-end p-3 animate-pulse [animation-duration:2.5s] [animation-delay:400ms] group-hover:animate-none group-hover:-translate-y-1 group-hover:shadow-md transition-all duration-500 delay-200">
+                    <div className="w-3/4 h-2 bg-black opacity-30 group-hover:opacity-100 transition-opacity duration-500"></div>
+                  </div>
+                  <div className="h-16 flex-1 bg-zinc-200 flex flex-col justify-end p-3 animate-pulse [animation-duration:2.5s] [animation-delay:800ms] group-hover:animate-none group-hover:-translate-y-1 group-hover:shadow-md transition-all duration-500 delay-300">
+                    <div className="w-3/4 h-2 bg-black opacity-30 group-hover:opacity-100 transition-opacity duration-500"></div>
+                  </div>
                 </div>
                 {/* Main Graph Area */}
                 <div className="flex-1 mt-6 border-t border-zinc-100 pt-8 relative">
-                   <div className="w-1/3 h-3 bg-zinc-300 mb-8"></div>
-                   <div className="absolute right-0 top-6 w-8 h-8 bg-zinc-100 rounded-sm"></div>
+                   <div className="w-1/3 h-3 bg-zinc-300 mb-8 transition-all duration-700 group-hover:w-1/2"></div>
+                   <div className="absolute right-0 top-6 w-8 h-8 bg-zinc-100 rounded-sm animate-pulse group-hover:animate-none group-hover:rotate-45 group-hover:bg-zinc-200 transition-all duration-700"></div>
                    <div className="flex items-end h-32 gap-2 mt-auto absolute bottom-0 w-full px-8 pb-4">
-                      <div className="flex-1 h-3/5 bg-zinc-200"></div>
-                      <div className="flex-1 h-full bg-black"></div>
-                      <div className="flex-1 h-1/2 bg-zinc-200"></div>
-                      <div className="flex-1 h-1/4 bg-zinc-200"></div>
-                      <div className="flex-1 h-full bg-black"></div>
-                      <div className="flex-1 h-2/3 bg-zinc-200"></div>
+                      <div className="flex-1 h-2/5 bg-zinc-200 animate-pulse [animation-duration:2s] group-hover:animate-none group-hover:h-4/5 transition-all duration-700 ease-out"></div>
+                      <div className="flex-1 h-3/5 bg-black animate-pulse [animation-duration:2.2s] group-hover:animate-none group-hover:h-full transition-all duration-700 ease-out delay-75"></div>
+                      <div className="flex-1 h-1/4 bg-zinc-200 animate-pulse [animation-duration:1.8s] group-hover:animate-none group-hover:h-1/2 transition-all duration-700 ease-out delay-150"></div>
+                      <div className="flex-1 h-1/6 bg-zinc-200 animate-pulse [animation-duration:2.5s] group-hover:animate-none group-hover:h-2/5 transition-all duration-700 ease-out delay-200"></div>
+                      <div className="flex-1 h-4/5 bg-black animate-pulse [animation-duration:2s] group-hover:animate-none group-hover:h-[90%] transition-all duration-700 ease-out delay-300"></div>
+                      <div className="flex-1 h-1/2 bg-zinc-200 animate-pulse [animation-duration:2.1s] group-hover:animate-none group-hover:h-3/4 transition-all duration-700 ease-out delay-500"></div>
                    </div>
                 </div>
              </div>
