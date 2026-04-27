@@ -1,8 +1,6 @@
-"use client";
-
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Check, MessageCircle, Zap, Mail, Blocks, Scale, Hammer, Briefcase, Receipt, FileText, PenTool, Megaphone, ClipboardList } from 'lucide-react';
+import { ArrowRight, Check, MessageCircle, Zap, Mail, Blocks, Scale, Hammer, Briefcase, Receipt, FileText, PenTool, Megaphone, ClipboardList, Target, Users } from 'lucide-react';
 
 const MODULES = [
   { title: "WhatsApp API", category: "Integrations", icon: <MessageCircle size={24} className="text-zinc-400" /> },
@@ -163,7 +161,7 @@ export default function LandingPage() {
           {/* Card 3b: Oportunidades (Spans 1 col) */}
           <div className="md:col-span-1 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden group">
             <div className="relative z-10">
-              <Scale size={20} className="mb-6 text-black group-hover:rotate-12 transition-transform duration-500" />
+              <Target size={20} className="mb-6 text-black group-hover:scale-110 transition-transform duration-500" />
               <h3 className="text-lg font-bold text-black mb-3">Oportunidades</h3>
               <p className="text-[13px] text-zinc-600 font-medium leading-relaxed">
                 Gestiona tus propuestas y acuerdos. Controla el valor de tu embudo comercial.
@@ -174,14 +172,17 @@ export default function LandingPage() {
           {/* Card 4: Empresas y Contactos (Spans 2 cols) */}
           <div className="md:col-span-2 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden group">
             <div className="relative z-10 w-1/2">
+              <Users size={20} className="mb-6 text-black group-hover:translate-x-1 transition-transform duration-500" />
               <h3 className="text-lg font-bold text-black mb-3">Empresas y Contactos</h3>
               <p className="text-[13px] text-zinc-600 font-medium leading-relaxed">
                 Directorio inteligente de contactos con todo su historial. Combínalo con embudos de conversión en tiempo real.
               </p>
             </div>
-            {/* Abstract planet graphic animated */}
-            <div className="absolute right-0 bottom-0 top-0 w-1/3 object-cover flex items-center justify-center opacity-80 p-6 group-hover:rotate-45 transition-transform duration-1000 ease-in-out">
-              <div className="w-full aspect-square rounded-full bg-gradient-to-br from-zinc-300 to-[#f0f0f0] shadow-inner shadow-zinc-400 group-hover:scale-105 transition-transform duration-700"></div>
+            {/* Abstract Directory Graphic animated */}
+            <div className="absolute right-0 bottom-0 w-1/2 h-full flex flex-col justify-end gap-3 p-8 opacity-40 group-hover:opacity-100 transition-opacity duration-700">
+               <div className="w-full h-12 bg-white/70 rounded-md group-hover:-translate-y-4 transition-transform duration-500 shadow-sm flex items-center px-4"><div className="w-6 h-6 rounded-full bg-zinc-200"></div><div className="ml-3 w-1/2 h-2 bg-zinc-200 rounded-sm"></div></div>
+               <div className="w-5/6 h-12 bg-white/70 rounded-md group-hover:-translate-y-2 transition-transform duration-500 delay-75 shadow-sm flex items-center px-4"><div className="w-6 h-6 rounded-full bg-zinc-200"></div><div className="ml-3 w-1/3 h-2 bg-zinc-200 rounded-sm"></div></div>
+               <div className="w-3/4 h-12 bg-white/70 rounded-md transition-transform duration-500 delay-150 shadow-sm flex items-center px-4"><div className="w-6 h-6 rounded-full bg-zinc-200"></div><div className="ml-3 w-2/3 h-2 bg-zinc-200 rounded-sm"></div></div>
             </div>
           </div>
 
