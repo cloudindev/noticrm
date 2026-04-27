@@ -26,7 +26,7 @@ export default function LandingPage() {
       {/* Hero Section */}
       <section className="flex flex-col items-center justify-center pt-32 pb-20 px-6 text-center">
         <h1 className="max-w-4xl text-6xl md:text-8xl font-bold tracking-tighter text-black md:leading-[1.05]">
-          CRM con IA <br/>gratis.
+          CRM con IA
         </h1>
         
         <p className="mt-8 max-w-2xl text-lg font-medium tracking-wide text-zinc-500">
@@ -110,55 +110,83 @@ export default function LandingPage() {
                 Seguimiento visual tipo Kanban para que cierres más ventas. Visualización 360 de todas las empresas y oportunidades.
               </p>
             </div>
-            {/* Visual element */}
-            <div className="absolute right-0 bottom-0 w-1/2 h-1/2 bg-zinc-200/50 flex items-end justify-center pb-2 opacity-50 group-hover:opacity-100 transition-opacity">
-               <div className="w-16 h-16 rounded-full border-[12px] border-zinc-100 opacity-80 -ml-8 mb-4"></div>
-               <div className="w-32 h-12 bg-white/40 skew-y-6"></div>
+            {/* Visual element with animation */}
+            <div className="absolute right-0 bottom-0 w-1/2 h-1/2 bg-zinc-200/50 flex items-end justify-center pb-2 opacity-60 group-hover:opacity-100 transition-all duration-700 group-hover:translate-x-2">
+               <div className="w-16 h-16 rounded-full border-[12px] border-zinc-100 opacity-80 -ml-8 mb-4 group-hover:scale-110 transition-transform duration-700"></div>
+               <div className="w-32 h-12 bg-white/40 skew-y-6 group-hover:-skew-y-6 transition-transform duration-700"></div>
             </div>
           </div>
 
           {/* Card 2: Inteligencia Artificial (Spans 1 col, Black) */}
-          <div className="md:col-span-1 md:row-span-2 bg-[#050505] p-10 text-white flex flex-col relative overflow-hidden">
+          <div className="md:col-span-1 md:row-span-2 bg-[#050505] p-10 text-white flex flex-col relative overflow-hidden group">
             <div className="relative z-10">
-              <Zap size={20} className="mb-6 text-zinc-300" />
+              <Zap size={20} className="mb-6 text-zinc-300 group-hover:text-yellow-400 transition-colors duration-500" />
               <h3 className="text-lg font-bold mb-3">Inteligencia Artificial</h3>
               <p className="text-[13px] text-zinc-400 font-medium leading-relaxed">
                 Inteligencia artificial que te ayuda a redactar, resumir y organizar correos y tareas. Analíticas avanzadas intuitivas.
               </p>
             </div>
-            {/* Visual element */}
+            {/* Visual element with animation */}
             <div className="absolute bottom-0 left-0 w-full h-1/3 flex border-t border-zinc-800">
                <div className="w-1/2 h-full flex flex-col items-center justify-center border-r border-zinc-800 p-4">
-                  <div className="w-full bg-zinc-800 h-1 mb-2"></div>
-                  <div className="w-full bg-zinc-800 h-1 mb-2"></div>
-                  <div className="w-full bg-zinc-800 h-1"></div>
+                  <div className="w-full bg-zinc-700 h-1 mb-2 opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-300"></div>
+                  <div className="w-full bg-zinc-700 h-1 mb-2 opacity-50 group-hover:opacity-100 group-hover:-translate-x-1 transition-all duration-500 delay-75"></div>
+                  <div className="w-full bg-zinc-700 h-1 opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-700 delay-150"></div>
                </div>
-               <div className="w-1/2 h-full"></div>
+               <div className="w-1/2 h-full flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-full border border-zinc-700 group-hover:scale-125 transition-transform duration-1000 ease-out"></div>
+               </div>
             </div>
           </div>
 
           {/* Card 3: Tareas (Spans 1 col) */}
-          <div className="md:col-span-1 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden">
+          <div className="md:col-span-1 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden group">
             <div className="relative z-10">
-              <ClipboardList size={20} className="mb-6 text-black" />
+              <ClipboardList size={20} className="mb-6 text-black group-hover:scale-110 transition-transform" />
               <h3 className="text-lg font-bold text-black mb-3">Tareas</h3>
               <p className="text-[13px] text-zinc-600 font-medium leading-relaxed">
                 Organiza tu trabajo diario con listas de tareas integradas en tus clientes.
               </p>
             </div>
+            <div className="absolute right-4 bottom-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-500">
+               <div className="w-3 h-3 bg-zinc-300 rounded-sm"></div>
+               <div className="w-3 h-3 bg-black rounded-sm"></div>
+            </div>
           </div>
 
-          {/* Card 4: Personas e Informes (Spans 2 cols) */}
-          <div className="md:col-span-2 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden">
+          {/* Card 3b: Oportunidades (Spans 1 col) */}
+          <div className="md:col-span-1 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden group">
+            <div className="relative z-10">
+              <Scale size={20} className="mb-6 text-black group-hover:rotate-12 transition-transform duration-500" />
+              <h3 className="text-lg font-bold text-black mb-3">Oportunidades</h3>
+              <p className="text-[13px] text-zinc-600 font-medium leading-relaxed">
+                Gestiona tus propuestas y acuerdos. Controla el valor de tu embudo comercial.
+              </p>
+            </div>
+          </div>
+
+          {/* Card 4: Empresas y Contactos (Spans 2 cols) */}
+          <div className="md:col-span-2 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden group">
             <div className="relative z-10 w-1/2">
-              <h3 className="text-lg font-bold text-black mb-3">Personas & Informes</h3>
+              <h3 className="text-lg font-bold text-black mb-3">Empresas y Contactos</h3>
               <p className="text-[13px] text-zinc-600 font-medium leading-relaxed">
                 Directorio inteligente de contactos con todo su historial. Combínalo con embudos de conversión en tiempo real.
               </p>
             </div>
-            {/* Abstract planet graphic */}
-            <div className="absolute right-0 bottom-0 top-0 w-1/3 object-cover flex items-center justify-center opacity-80 p-6">
-              <div className="w-full aspect-square rounded-full bg-gradient-to-br from-zinc-300 to-[#f0f0f0] shadow-inner shadow-zinc-400"></div>
+            {/* Abstract planet graphic animated */}
+            <div className="absolute right-0 bottom-0 top-0 w-1/3 object-cover flex items-center justify-center opacity-80 p-6 group-hover:rotate-45 transition-transform duration-1000 ease-in-out">
+              <div className="w-full aspect-square rounded-full bg-gradient-to-br from-zinc-300 to-[#f0f0f0] shadow-inner shadow-zinc-400 group-hover:scale-105 transition-transform duration-700"></div>
+            </div>
+          </div>
+
+          {/* Card 5: Correo integrado (Spans 1 col) */}
+          <div className="md:col-span-1 bg-[#f0f0f0] p-10 flex flex-col relative overflow-hidden group">
+            <div className="relative z-10">
+              <Mail size={20} className="mb-6 text-black group-hover:-translate-y-1 transition-transform duration-300" />
+              <h3 className="text-lg font-bold text-black mb-3">Correo integrado</h3>
+              <p className="text-[13px] text-zinc-600 font-medium leading-relaxed">
+                Sincroniza tu bandeja de entrada y vincula emails a oportunidades automáticamente.
+              </p>
             </div>
           </div>
 
@@ -208,9 +236,10 @@ export default function LandingPage() {
 
           <div className="md:w-1/2 w-full">
              <div className="bg-[#050505] p-12 text-white shadow-2xl relative">
-                <h3 className="text-xl font-bold text-zinc-300">Plan Free</h3>
-                <div className="mt-6 flex items-end">
-                  <span className="text-6xl font-black tracking-tighter text-white">0€</span>
+                <h3 className="text-xl font-bold text-zinc-300">Precio único</h3>
+                <p className="text-[11px] uppercase tracking-widest text-zinc-500 mt-1">para siempre</p>
+                <div className="mt-4 flex items-end">
+                  <span className="text-6xl font-black tracking-tighter text-white">49€</span>
                   <span className="text-zinc-500 font-medium tracking-wide mb-2 ml-3">/ mes</span>
                 </div>
                 
