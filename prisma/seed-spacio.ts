@@ -195,6 +195,77 @@ async function addContactsAndTasks(tenantId: string, userId: string) {
     }
     console.log(`+ ${tasks.length} tareas`);
   }
+
+  const people = await prisma.person.findMany({ where: { tenantId }, select: { id: true, name: true, lastName: true, email: true, companyId: true } });
+  const person = (name: string, lastName: string) => people.find((x) => x.name === name && x.lastName === lastName);
+  const showroom = leadFor("poltronafrau");
+  const corner = leadFor("fontanaarte");
+
+  if ((await prisma.note.count({ where: { tenantId } })) === 0) {
+    const NOTES: { type: string; id?: string; ago: number; content: string }[] = [
+      { type: "LEAD", id: showroom?.id, ago: 18, content: "Visita al local de la calle Uría con Giulia. 120 m² en dos alturas; la planta baja tiene buena luz natural pero el techo es bajo (2,60 m). Quieren zona lounge con la colección de sofás y un rincón contract para hoteleros." },
+      { type: "LEAD", id: showroom?.id, ago: 4, content: "Giulia confirma que el presupuesto encaja. Dudan con el reparto de pagos: piden 30/40/30 en lugar de 40/40/20. Lo valoro con el taller antes de responder." },
+      { type: "LEAD", id: corner?.id, ago: 10, content: "Reunión con Sara y Davide (lighting designer). El corner irá junto al escaparate; necesitan que el mueble oculte el cableado y un punto de luz regulable por cada pieza expuesta." },
+      { type: "LEAD", id: corner?.id, ago: 2, content: "Piden 5% de descuento en el mobiliario expositor y montaje en 3 semanas. El descuento ya está aplicado en el presupuesto; el plazo es ajustado pero viable si aprueban esta semana." },
+      { type: "COMPANY", id: companyIdByKey["giorgetti"], ago: 25, content: "Proveedor clave para proyectos de hotel. Plazos de fabricación de 10-12 semanas; conviene pedir confirmación de stock antes de cerrar cualquier propuesta." },
+      { type: "COMPANY", id: companyIdByKey["salvatori"], ago: 14, content: "Muy interesantes los revestimientos de piedra para el showroom de Poltrona Frau. Pedir muestras de Silk Georgette y precios para 30 m²." },
+      { type: "PERSON", id: person("Giulia", "Ferretti")?.id, ago: 20, content: "Decisora del proyecto en España. Prefiere llamada a email y suele estar disponible por las mañanas. Viaja a Tolentino la primera semana de cada mes." },
+    ];
+    let n = 0;
+    for (const x of NOTES) {
+      if (!x.id) continue;
+      const created = daysAgo(x.ago, 17);
+      const note = await prisma.note.create({ data: { tenantId, entityType: x.type, entityId: x.id, content: x.content, authorId: userId, createdAt: created } });
+      await act(x.type, x.id, "NOTE_ADDED", "añadió una nota", created, { noteId: note.id, preview: x.content.slice(0, 140) });
+      n++;
+    }
+    console.log(`+ ${n} notas`);
+  }
+
+  if ((await prisma.emailActivity.count({ where: { tenantId } })) === 0) {
+    const EMAILS: { to: [string, string]; lead?: string; dir: "OUTBOUND" | "INBOUND"; ago: number; subject: string; body: string }[] = [
+      { to: ["Giulia", "Ferretti"], lead: showroom?.id, dir: "OUTBOUND", ago: 6, subject: "Propuesta showroom Poltrona Frau Oviedo",
+        body: "Hola Giulia,\n\nTe adjunto la propuesta para el showroom de la calle Uría: interiorismo, dirección de obra, mobiliario a medida e iluminación.\n\nSi te parece, la revisamos juntos esta semana.\n\nUn saludo,\nRoberto" },
+      { to: ["Giulia", "Ferretti"], lead: showroom?.id, dir: "INBOUND", ago: 4, subject: "Re: Propuesta showroom Poltrona Frau Oviedo",
+        body: "Ciao Roberto,\n\ngracias por la propuesta, nos gusta mucho el planteamiento. Solo una pregunta: ¿sería posible repartir los pagos 30/40/30?\n\nUn saludo,\nGiulia" },
+      { to: ["Sara", "Colombo"], lead: corner?.id, dir: "OUTBOUND", ago: 12, subject: "Presupuesto corner FontanaArte — Gijón",
+        body: "Hola Sara,\n\nComo hablamos, te envío el presupuesto del corner expositivo con el 5% de descuento aplicado en el mobiliario.\n\nQuedo atento a vuestros comentarios.\n\nRoberto" },
+      { to: ["Sara", "Colombo"], lead: corner?.id, dir: "INBOUND", ago: 2, subject: "Re: Presupuesto corner FontanaArte — Gijón",
+        body: "Hola Roberto,\n\nlo vemos bien. ¿Podríais tener el montaje terminado en tres semanas desde la aprobación? Davide os pasará las fichas de las lámparas.\n\nSaludos,\nSara" },
+      { to: ["Luca", "Galli"], dir: "OUTBOUND", ago: 1, subject: "Catálogo contract 2027",
+        body: "Hola Luca,\n\n¿Nos podrías enviar el catálogo contract 2027 con tarifas para distribuidor? Estamos preparando una propuesta para un hotel en Asturias.\n\nGracias,\nRoberto" },
+      { to: ["Francesca", "Lombardi"], dir: "OUTBOUND", ago: 13, subject: "Muestras de piedra para showroom",
+        body: "Hola Francesca,\n\nnos interesan muestras de Silk Georgette y una estimación de precio para unos 30 m² de revestimiento. Es para un showroom en Oviedo.\n\nUn saludo,\nRoberto" },
+    ];
+    let n = 0;
+    for (const e of EMAILS) {
+      const contact = person(...e.to);
+      if (!contact) continue;
+      const sent = daysAgo(e.ago, 11);
+      const email = await prisma.emailActivity.create({
+        data: {
+          tenantId,
+          personId: contact.id,
+          companyId: contact.companyId,
+          leadId: e.lead ?? null,
+          authorId: userId,
+          direction: e.dir,
+          status: e.dir === "INBOUND" ? "LOGGED" : "SENT",
+          fromEmail: e.dir === "INBOUND" ? contact.email : EMAIL,
+          toEmail: e.dir === "INBOUND" ? EMAIL : contact.email,
+          subject: e.subject,
+          body: e.body,
+          sentAt: sent,
+          createdAt: sent,
+        },
+      });
+      const summary = e.dir === "INBOUND" ? `registró un email recibido «${e.subject}»` : `envió el email «${e.subject}»`;
+      await act("PERSON", contact.id, "EMAIL_LOGGED", summary, sent, { emailId: email.id, preview: e.body.slice(0, 140) });
+      if (e.lead) await act("LEAD", e.lead, "EMAIL_LOGGED", summary, sent, { emailId: email.id, preview: e.body.slice(0, 140) });
+      n++;
+    }
+    console.log(`+ ${n} emails`);
+  }
 }
 
 async function main() {
