@@ -14,7 +14,6 @@ import {
   Hammer,
   Mail,
   Megaphone,
-  MessageCircle,
   PenTool,
   Plus,
   Receipt,
@@ -54,13 +53,6 @@ const MODULES: Mod[] = [
     features: ["Facturas y rectificativas", "Presupuestos con portada", "Registro encadenado (SHA-256)"],
   },
   {
-    id: "whatsapp",
-    title: "WhatsApp API",
-    description: "Conecta tu número oficial de WhatsApp Business para enviar mensajes directos.",
-    category: "Integraciones",
-    icon: <MessageCircle size={24} className="text-green-500" />,
-  },
-  {
     id: "google",
     title: "Google Workspace",
     description: "Sincroniza tus correos electrónicos, calendario y contactos de Workspace automáticamente.",
@@ -90,7 +82,7 @@ const MODULES: Mod[] = [
   },
   {
     id: "field",
-    title: "Instaladores de Campo",
+    title: "Instaladores",
     description: "Seguimiento GPS, subida de fotos y recolección de firmas in situ para trabajadores.",
     category: "Sectores",
     icon: <Hammer size={24} className="text-emerald-500" />,
@@ -118,7 +110,7 @@ const MODULES: Mod[] = [
   },
   {
     id: "meta-leads",
-    title: "Gestor de Prospectos Meta",
+    title: "Leads Meta",
     description: "Sincroniza prospectos de Facebook e Instagram directamente en las campañas de tu CRM.",
     category: "Prospectos",
     icon: <Megaphone size={24} className="text-blue-600" />,

@@ -1,20 +1,19 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Check, MessageCircle, Zap, Mail, Blocks, Scale, Hammer, Briefcase, Receipt, FileText, PenTool, Megaphone, ClipboardList, Target, Users } from 'lucide-react';
+import { ArrowRight, Check, Zap, Mail, Blocks, Scale, Hammer, Briefcase, Receipt, FileText, PenTool, Megaphone, ClipboardList, Target, Users } from 'lucide-react';
 import { PLAN, TRIAL_DAYS } from '@/features/billing/plans';
 
 const MODULES = [
-  { title: "WhatsApp API", category: "Integrations", icon: <MessageCircle size={24} className="text-zinc-400" /> },
   { title: "Google Workspace", category: "Integrations", icon: <Zap size={24} className="text-zinc-400" /> },
   { title: "Microsoft 365", category: "Integrations", icon: <Mail size={24} className="text-zinc-400" /> },
   { title: "Slack", category: "Integrations", icon: <Blocks size={24} className="text-zinc-400" /> },
   { title: "Lawyers & Attorneys", category: "Sectors", icon: <Scale size={24} className="text-zinc-400" /> },
-  { title: "Field Installers", category: "Sectors", icon: <Hammer size={24} className="text-zinc-400" /> },
+  { title: "Installers", category: "Sectors", icon: <Hammer size={24} className="text-zinc-400" /> },
   { title: "Agency Toolkit", category: "Sectors", icon: <Briefcase size={24} className="text-zinc-400" /> },
   { title: "Invoicing & Billing", category: "Productivity", icon: <Receipt size={24} className="text-zinc-400" /> },
   { title: "Document Manager", category: "Productivity", icon: <FileText size={24} className="text-zinc-400" /> },
   { title: "Electronic Signature", category: "Productivity", icon: <PenTool size={24} className="text-zinc-400" /> },
-  { title: "Meta Leads Manager", category: "Leads", icon: <Megaphone size={24} className="text-zinc-400" /> },
+  { title: "Meta Leads", category: "Leads", icon: <Megaphone size={24} className="text-zinc-400" /> },
   { title: "Lead Form Builder", category: "Leads", icon: <ClipboardList size={24} className="text-zinc-400" /> }
 ];
 
