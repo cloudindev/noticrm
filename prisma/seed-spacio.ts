@@ -5,6 +5,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { createHash } from "crypto";
 import { computeTotals, formatFullNumber, type CalcLine } from "../src/features/invoicing/calc";
 import { markWorkspaceActive } from "../src/features/billing/server/workspace-status";
 
@@ -265,6 +266,101 @@ async function addContactsAndTasks(tenantId: string, userId: string) {
       n++;
     }
     console.log(`+ ${n} emails`);
+  }
+
+  // Issued invoice: installation in a Spanish store, so Spanish VAT applies even to an Italian customer.
+  if ((await prisma.invoice.count({ where: { tenantId, kind: "INVOICE" } })) === 0) {
+    const settings = await prisma.billingSettings.findUniqueOrThrow({ where: { tenantId } });
+    const zanottaId = companyIdByKey["zanotta"];
+    const contact = person("Chiara", "Moretti");
+    if (zanottaId) {
+      const lines: L[] = [
+        { d: "Montaje e instalación de la exposición Zanotta en tienda de Oviedo", q: 1, p: 2850 },
+        { d: "Transporte, descarga y subida de mobiliario", q: 1, p: 420 },
+        { d: "Retirada de embalajes y limpieza final", q: 1, p: 180 },
+      ];
+      const t = computeTotals(lines.map((x) => ({ quantity: x.q, unitPrice: x.p, discountPct: x.disc ?? 0, vatRate: x.vat ?? 21 })), 0);
+      const issueDate = daysAgo(9);
+      const year = issueDate.getFullYear();
+      const agg = await prisma.invoice.aggregate({ where: { tenantId, series: settings.invoiceSeries, year }, _max: { number: true } });
+      const number = (agg._max.number ?? 0) + 1;
+      const fullNumber = formatFullNumber(settings.invoiceSeries, year, number);
+      const prev = await prisma.invoice.findFirst({
+        where: { tenantId, kind: "INVOICE", hash: { not: null } },
+        orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
+        select: { hash: true },
+      });
+      const previousHash = prev?.hash ?? null;
+      const madrid = (d: Date) => {
+        const parts = new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Madrid" }).formatToParts(d);
+        const g = (k: string) => parts.find((x) => x.type === k)?.value ?? "";
+        return `${g("day")}-${g("month")}-${g("year")}`;
+      };
+      // Same record string as src/features/invoicing/server.ts (verificationString).
+      const hash = createHash("sha256")
+        .update(
+          [
+            `IDEmisorFactura=${(settings.taxId ?? "").toUpperCase().replace(/[\s.\-]/g, "")}`,
+            `NumSerieFactura=${fullNumber}`,
+            `FechaExpedicionFactura=${madrid(issueDate)}`,
+            `TipoFactura=F1`,
+            `CuotaTotal=${t.vatTotal.toFixed(2)}`,
+            `ImporteTotal=${t.total.toFixed(2)}`,
+            `Huella=${previousHash ?? ""}`,
+          ].join("&"),
+          "utf8"
+        )
+        .digest("hex")
+        .toUpperCase();
+
+      const invoice = await prisma.invoice.create({
+        data: {
+          tenantId,
+          kind: "INVOICE",
+          type: "ORDINARY",
+          status: "ISSUED",
+          series: settings.invoiceSeries,
+          year,
+          number,
+          fullNumber,
+          issueDate,
+          dueDate: new Date(issueDate.getTime() + settings.paymentTermsDays * DAY),
+          companyId: zanottaId,
+          clientName: "Zanotta S.p.A.",
+          clientAddress: "Via Vittorio Veneto, 57",
+          clientCity: "Nova Milanese",
+          clientZip: "20834",
+          clientProvince: "Monza e Brianza",
+          clientCountry: "Italia",
+          clientEmail: contact?.email ?? null,
+          issuerName: settings.legalName,
+          issuerTaxId: settings.taxId,
+          issuerAddress: `${settings.address}, ${settings.zip} ${settings.city} (${settings.province}), ${settings.country}`,
+          issuerEmail: settings.email,
+          issuerPhone: settings.phone,
+          issuerIban: settings.iban,
+          irpfRate: 0,
+          subtotal: t.subtotal,
+          discountTotal: t.discountTotal,
+          taxBase: t.taxBase,
+          vatTotal: t.vatTotal,
+          irpfTotal: t.irpfTotal,
+          total: t.total,
+          paymentMethod: settings.paymentMethod,
+          title: "Montaje exposición Zanotta — Oviedo",
+          notes: settings.invoiceFooter,
+          showCover: false,
+          hash,
+          previousHash,
+          sentAt: issueDate,
+          createdById: userId,
+          createdAt: issueDate,
+          lines: { create: lines.map((x, i) => ({ position: i, description: x.d, quantity: x.q, unitPrice: x.p, discountPct: x.disc ?? 0, vatRate: x.vat ?? 21 })) },
+        },
+      });
+      await act("COMPANY", zanottaId, "INVOICE", `creó la factura ${fullNumber}`, issueDate, { invoiceId: invoice.id });
+      console.log(`+ factura ${fullNumber} (${t.total.toFixed(2)} €)`);
+    }
   }
 }
 
