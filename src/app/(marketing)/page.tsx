@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Check, MessageCircle, Zap, Mail, Blocks, Scale, Hammer, Briefcase, Receipt, FileText, PenTool, Megaphone, ClipboardList, Target, Users } from 'lucide-react';
+import { PLAN, TRIAL_DAYS } from '@/features/billing/plans';
 
 const MODULES = [
   { title: "WhatsApp API", category: "Integrations", icon: <MessageCircle size={24} className="text-zinc-400" /> },
@@ -232,40 +233,49 @@ export default function LandingPage() {
       <section id="pricing" className="py-32 px-6 md:px-12 border-t border-zinc-200">
         <div className="container mx-auto max-w-5xl flex flex-col md:flex-row items-center gap-16">
           <div className="md:w-1/2">
-            <p className="text-[10px] uppercase font-bold tracking-widest text-zinc-400 mb-4">ESCALA MAÑANA</p>
+            <p className="text-[10px] uppercase font-bold tracking-widest text-zinc-400 mb-4">UN SOLO PLAN</p>
             <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-black">
-              Precios simples<br/> y transparentes.
+              Todo incluido.<br/> Sin letra pequeña.
             </h2>
             <p className="mt-8 text-[14px] text-zinc-500 font-medium leading-relaxed">
-              Empieza a usarlo hoy. Para siempre gratis con 1 usuario y registros ilimitados. Empieza tu negocio con el CRM más potente sin coste.
+              Un único precio por usuario con todas las funcionalidades: CRM, pipeline, IA, facturación y módulos del marketplace.
+              Sin límites de registros, sin planes que comparar y sin extras ocultos.
+            </p>
+            <p className="mt-4 text-[14px] text-zinc-500 font-medium leading-relaxed">
+              Pruébalo {TRIAL_DAYS} días gratis, sin tarjeta. Si cancelas, tus datos se conservan.
             </p>
           </div>
 
           <div className="md:w-1/2 w-full">
-             <div className="bg-[#050505] p-12 text-white shadow-2xl relative">
-                <h3 className="text-xl font-bold text-zinc-300">Precio único</h3>
-                <p className="text-[11px] uppercase tracking-widest text-zinc-500 mt-1">para siempre</p>
-                <div className="mt-4 flex items-end">
-                  <span className="text-6xl font-black tracking-tighter text-white">49€</span>
-                  <span className="text-zinc-500 font-medium tracking-wide mb-2 ml-3">/ mes</span>
+             <div className="bg-[#050505] p-8 sm:p-12 text-white shadow-2xl relative">
+                <div className="flex items-start justify-between gap-4">
+                  <h3 className="text-xl font-bold text-zinc-300">{PLAN.name}</h3>
+                  <span className="border border-zinc-700 px-2 py-1 text-[10px] uppercase tracking-widest font-bold text-zinc-300">
+                    {TRIAL_DAYS} días gratis
+                  </span>
                 </div>
-                
-                <div className="mt-10 mb-12 h-px w-full bg-zinc-800"></div>
+                <div className="mt-4 flex flex-wrap items-end">
+                  <span className="text-6xl font-black tracking-tighter text-white">{PLAN.price} €</span>
+                  <span className="text-zinc-500 font-medium tracking-wide mb-2 ml-3">/usuario/mes + IVA</span>
+                </div>
+                <p className="mt-3 text-[12px] font-medium text-zinc-400">{TRIAL_DAYS} días gratis · sin tarjeta</p>
 
-                <ul className="space-y-4 mb-10">
-                  {['Gestor de Tareas', 'Empresas y Personas Ilimitadas', 'Gestión de Leads', 'Informes en tiempo real'].map((item) => (
-                    <li key={item} className="flex items-center gap-4">
-                      <Check className="h-4 w-4 text-white" />
+                <div className="mt-8 mb-8 h-px w-full bg-zinc-800"></div>
+
+                <ul className="space-y-3 mb-10">
+                  {PLAN.features.map((item) => (
+                    <li key={item} className="flex items-start gap-4">
+                      <Check className="h-4 w-4 mt-0.5 shrink-0 text-white" />
                       <span className="text-[13px] font-medium text-zinc-300">{item}</span>
                     </li>
                   ))}
                 </ul>
-                
-                <Link 
-                  href="/register" 
+
+                <Link
+                  href="/register"
                   className="w-full inline-flex justify-center items-center gap-2 bg-white px-6 py-4 text-sm font-bold text-black transition hover:bg-zinc-200"
                 >
-                  Empezar ahora gratis
+                  Empieza gratis
                   <ArrowRight size={16} />
                 </Link>
              </div>

@@ -5,6 +5,7 @@ import { signOut } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { acceptInviteAction } from "../actions";
+import { AuthAlert, authPrimaryButtonClass, authSecondaryButtonClass } from "./auth-ui";
 
 export function AcceptInviteButton({ token }: { token: string }) {
   const [loading, setLoading] = useState(false);
@@ -29,14 +30,10 @@ export function AcceptInviteButton({ token }: { token: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      {error && (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-          {error}
-        </div>
-      )}
-      <Button onClick={accept} disabled={loading} className="w-full bg-[#2f6bff] text-white hover:bg-[#1a55e8]">
-        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Unirme
+      {error && <AuthAlert variant="error">{error}</AuthAlert>}
+      <Button onClick={accept} disabled={loading} className={authPrimaryButtonClass}>
+        {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+        {loading ? "Uniéndote…" : "Aceptar invitación"}
       </Button>
     </div>
   );
@@ -47,15 +44,15 @@ export function SignOutToSwitchButton({ callbackUrl }: { callbackUrl: string }) 
   return (
     <Button
       variant="outline"
-      className="w-full"
+      className={authSecondaryButtonClass}
       disabled={loading}
       onClick={async () => {
         setLoading(true);
         await signOut({ callbackUrl });
       }}
     >
-      {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-      Cerrar sesión
+      {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+      Cerrar sesión y cambiar de cuenta
     </Button>
   );
 }

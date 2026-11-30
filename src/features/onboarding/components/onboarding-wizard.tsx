@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NotiLogo, authPrimaryButtonClass } from '@/features/auth/components/auth-ui';
 import { toast } from 'sonner';
 import { updateProfileAction, createWorkspaceAction, inviteUsersAction } from '../actions';
 
@@ -181,12 +182,7 @@ export function OnboardingWizard({ initialStep = 1, initialName = "", cancelHref
       {/* Left side: Flow */}
       <div className="w-full lg:w-[480px] flex-shrink-0 flex flex-col px-8 py-12 lg:px-16 overflow-y-auto z-10 border-r border-zinc-100 shadow-[20px_0_40px_rgba(0,0,0,0.02)]">
          <div className="mb-12">
-           <div className="flex items-center gap-2">
-             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold font-mono text-sm">
-               N/
-             </div>
-             <span className="text-xl font-bold tracking-tight">noticrm</span>
-           </div>
+           <NotiLogo />
          </div>
 
          <div className="flex-1 flex flex-col justify-center max-w-sm w-full mx-auto">
@@ -249,7 +245,7 @@ export function OnboardingWizard({ initialStep = 1, initialName = "", cancelHref
                     </div>
                   </div>
 
-                  <Button type="submit" disabled={isLoading} className="w-full">
+                  <Button type="submit" disabled={isLoading} className={authPrimaryButtonClass}>
                     {isLoading ? "Guardando..." : "Continuar"}
                   </Button>
                 </form>
@@ -331,7 +327,7 @@ export function OnboardingWizard({ initialStep = 1, initialName = "", cancelHref
                     </div>
                   </div>
 
-                  <Button type="submit" disabled={isLoading} className="w-full">
+                  <Button type="submit" disabled={isLoading} className={authPrimaryButtonClass}>
                     {isLoading ? "Creando..." : "Crear espacio de trabajo"}
                   </Button>
                   {cancelHref && (
@@ -388,7 +384,7 @@ export function OnboardingWizard({ initialStep = 1, initialName = "", cancelHref
                   </div>
 
                   <div className="pt-4 flex flex-col gap-3">
-                    <Button type="submit" disabled={isLoading} className="w-full h-11 bg-zinc-900 hover:bg-zinc-800">
+                    <Button type="submit" disabled={isLoading} className={authPrimaryButtonClass}>
                       {isLoading ? "Enviando..." : "Enviar invitaciones y terminar"}
                     </Button>
                     <Button type="button" variant="ghost" disabled={isLoading} onClick={finish} className="w-full hover:bg-transparent hover:underline text-zinc-500">

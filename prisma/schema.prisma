@@ -113,7 +113,12 @@ model Tenant {
   stripeSubscriptionId   String?   @unique
   stripePriceId          String?
   stripeCurrentPeriodEnd DateTime?
+  // Legacy multi-plan tier. The app only distinguishes trial vs. paid (PRO); see src/features/billing/plans.ts.
   planTier               PlanTier  @default(TRIAL)
+  // End of the free trial (null on old rows: falls back to createdAt + 14 days).
+  trialEndsAt            DateTime?
+  // Raw Stripe subscription status: trialing, active, past_due, canceled, unpaid, incomplete...
+  subscriptionStatus     String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

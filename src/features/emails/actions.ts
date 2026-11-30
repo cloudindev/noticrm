@@ -24,7 +24,7 @@ export async function sendOrLogEmail(
   }
 ) {
   try {
-    const ctx = await requireActionContext(tenantSlug);
+    const ctx = await requireActionContext(tenantSlug, { write: true });
     const to = input.to.trim().toLowerCase();
     const subject = input.subject.trim();
     const body = input.body.trim();

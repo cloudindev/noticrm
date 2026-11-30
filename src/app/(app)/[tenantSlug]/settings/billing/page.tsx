@@ -1,15 +1,17 @@
 import React from "react";
 import Link from "next/link";
 import { CreditCard, ExternalLink } from "lucide-react";
+import { prisma } from "@/lib/prisma";
 import { isAdmin, requirePageContext } from "@/lib/tenant";
 import { isStripeConfigured } from "@/lib/stripe";
-import { getUsageStats } from "@/lib/limits";
 import { SettingsPage } from "@/features/settings/components/settings-page";
-import { PortalButton } from "@/features/billing/components/upgrade-button";
-import { StripeNotConfiguredNote, UsageMeters } from "@/features/billing/components/usage-meters";
-import { PAID_PLANS, PLAN_NAMES } from "@/features/billing/plans";
+import { PortalButton, UpgradeButton } from "@/features/billing/components/upgrade-button";
+import { FeatureList, StatusBadge, StripeNotConfiguredNote } from "@/features/billing/components/subscription-ui";
+import { billingState, formatEuros, PLAN } from "@/features/billing/plans";
 
 export const metadata = { title: "Suscripción | Ajustes | NotiCRM" };
+
+const longDate = (d: Date) => d.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
 
 export default async function BillingSettingsPage({
   params,
@@ -22,60 +24,117 @@ export default async function BillingSettingsPage({
   const ctx = await requirePageContext(tenantSlug);
   const admin = isAdmin(ctx.membership);
   const stripeReady = isStripeConfigured();
-  const stats = await getUsageStats(ctx.tenant.id);
-  const { success } = await searchParams;
+  const seats = await prisma.membership.count({ where: { tenantId: ctx.tenant.id } });
+  const state = billingState(ctx.tenant, { seats });
+  const { success, canceled } = await searchParams;
 
-  const plan = PAID_PLANS.find((p) => p.tier === stats.tier);
-  const hasSubscription = Boolean(ctx.tenant.stripeSubscriptionId);
-  const periodEnd = stats.periodEnd ? new Date(stats.periodEnd).toLocaleDateString("es-ES", { dateStyle: "long" }) : null;
+  const hasStripeSubscription = Boolean(ctx.tenant.stripeSubscriptionId);
+  const canManage = admin && Boolean(ctx.tenant.stripeCustomerId);
+  const farFuture = state.renewsAt && state.renewsAt.getFullYear() >= 2090;
+
+  let detail: string;
+  switch (state.status) {
+    case "trialing":
+      detail = `${state.trialDaysLeft === 1 ? "Queda 1 día" : `Quedan ${state.trialDaysLeft} días`} de prueba gratuita · termina el ${longDate(state.trialEndsAt)}`;
+      break;
+    case "active":
+      detail = state.renewsAt && !farFuture ? `Próxima renovación el ${longDate(state.renewsAt)}` : "Suscripción activa";
+      break;
+    case "past_due":
+      detail = "No se pudo cobrar el último pago. Actualiza el método de pago en Stripe.";
+      break;
+    case "expired":
+      detail = `La prueba terminó el ${longDate(state.trialEndsAt)}. El espacio está en modo solo lectura.`;
+      break;
+  }
+
+  const disabledReason = !stripeReady ? "Pagos no configurados todavía" : !admin ? "Solo administradores" : undefined;
 
   return (
-    <SettingsPage icon={<CreditCard size={16} />} title="Suscripción" description="Tu plan de NotiCRM, el uso del espacio de trabajo y la gestión del pago.">
-      <div className="space-y-4 mb-8">
+    <SettingsPage
+      icon={<CreditCard size={16} />}
+      title="Suscripción"
+      description={`Un único plan con todo incluido: ${PLAN.price} € por usuario y mes + IVA.`}
+    >
+      <div className="space-y-3 mb-6 empty:hidden">
         {success && (
           <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-[13px] text-green-800 dark:border-green-900/50 dark:bg-green-950/30 dark:text-green-300">
-            ¡Gracias! El pago se ha completado. El plan se actualizará en cuanto Stripe confirme la suscripción.
+            ¡Gracias! El pago se ha completado. La suscripción se activará en cuanto Stripe la confirme.
           </p>
         )}
-        {!stripeReady && <StripeNotConfiguredNote />}
+        {canceled && (
+          <p className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5 text-[13px]">
+            Has cancelado el proceso de pago. No se ha realizado ningún cargo.
+          </p>
+        )}
+        {!stripeReady && !state.subscribed && <StripeNotConfiguredNote />}
       </div>
 
-      <section className="rounded-xl border border-border/60 p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
-          <div>
-            <div className="text-xs text-muted-foreground">Plan actual</div>
-            <div className="flex items-center gap-2 mt-0.5">
-              <h2 className="text-lg font-semibold">{PLAN_NAMES[stats.tier]}</h2>
-              {stats.tier === "TRIAL" && (
-                <span className="rounded bg-[#2f6bff]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#2f6bff]">Prueba</span>
-              )}
+      <section className="rounded-xl border border-border/60">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 p-5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold">{PLAN.name}</h2>
+              <StatusBadge status={state.status} />
             </div>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              {plan ? `${plan.price} € al mes` : "Sin suscripción de pago"}
-              {periodEnd && ` · el periodo actual termina el ${periodEnd}`}
-            </p>
+            <p className="text-[13px] text-muted-foreground mt-1">{detail}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/${tenantSlug}/settings/plans`}
-              className="inline-flex items-center h-8 rounded-lg border border-border/60 px-3 text-[13px] font-medium hover:bg-muted/50 transition-colors"
-            >
-              {stats.tier === "TRIAL" ? "Ver planes" : "Cambiar plan"}
-            </Link>
-            {admin && hasSubscription && (
-              <PortalButton tenantSlug={tenantSlug} variant="outline" disabled={!stripeReady} className="gap-1.5">
-                Gestionar pago y facturas <ExternalLink size={13} />
+          <div className="flex flex-wrap gap-2 shrink-0">
+            {state.status !== "active" && !hasStripeSubscription && (
+              <UpgradeButton
+                tenantSlug={tenantSlug}
+                disabled={Boolean(disabledReason)}
+                title={disabledReason}
+                size="sm"
+                className="bg-[#2f6bff] text-white hover:bg-[#2f6bff]/90"
+              >
+                {!stripeReady ? "Pagos no configurados todavía" : "Activar suscripción"}
+              </UpgradeButton>
+            )}
+            {canManage && (
+              <PortalButton tenantSlug={tenantSlug} variant="outline" size="sm" disabled={!stripeReady} className="gap-1.5">
+                Gestionar en Stripe <ExternalLink size={13} />
               </PortalButton>
             )}
           </div>
         </div>
-        <UsageMeters members={stats.members} records={stats.records} />
+
+        <dl className="grid grid-cols-3 border-t border-border/60 text-[13px]">
+          <div className="p-4 sm:px-5">
+            <dt className="text-xs text-muted-foreground">Usuarios</dt>
+            <dd className="mt-0.5 font-semibold tabular-nums">{state.seats}</dd>
+          </div>
+          <div className="p-4 sm:px-5 border-l border-border/60">
+            <dt className="text-xs text-muted-foreground">Precio por usuario</dt>
+            <dd className="mt-0.5 font-semibold tabular-nums">
+              {formatEuros(PLAN.price)} <span className="font-normal text-muted-foreground">/mes</span>
+            </dd>
+          </div>
+          <div className="p-4 sm:px-5 border-l border-border/60">
+            <dt className="text-xs text-muted-foreground">Total mensual</dt>
+            <dd className="mt-0.5 font-semibold tabular-nums">
+              {formatEuros(state.monthlyTotal)} <span className="font-normal text-muted-foreground">+ IVA</span>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <p className="mt-3 text-xs text-muted-foreground">
+        {state.seats} {state.seats === 1 ? "usuario" : "usuarios"} × {formatEuros(PLAN.price)} = {formatEuros(state.monthlyTotal)} al mes, IVA no incluido.
+        Al añadir o quitar miembros, la suscripción se ajusta automáticamente y Stripe prorratea la diferencia.
+        {state.status === "trialing" && " Si activas la suscripción ahora, no se cobra nada hasta que termine la prueba."}
+      </p>
+
+      <section className="mt-8 rounded-xl border border-border/60 p-5">
+        <h2 className="text-sm font-semibold">Todo incluido</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Sin límites de registros ni de miembros. Sin planes ni extras.</p>
+        <FeatureList className="mt-4" />
       </section>
 
       <section className="mt-8 text-[13px] text-muted-foreground space-y-2">
         <p>
-          Los métodos de pago, las facturas de NotiCRM y la cancelación se gestionan en el portal seguro de Stripe
-          {hasSubscription ? " (botón «Gestionar pago y facturas»)." : ", disponible cuando contrates un plan."}
+          Los métodos de pago, las facturas de NotiCRM y la cancelación se gestionan en el portal seguro de Stripe. Si cancelas, tus datos
+          se conservan: el espacio pasa a modo solo lectura hasta que vuelvas a activar la suscripción.
         </p>
         {!admin && <p>Solo los administradores del espacio de trabajo pueden gestionar la suscripción.</p>}
         <p>

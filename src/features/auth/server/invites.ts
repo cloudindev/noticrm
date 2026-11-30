@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { checkMemberLimit } from "@/lib/limits";
+import { syncSubscriptionSeats } from "@/features/billing/server/seats";
 import { getAppUrl } from "./app-url";
 import { emailLayout, escapeHtml, sendEmail } from "./email";
 
@@ -119,7 +119,7 @@ type CreateInviteInput = {
 
 /**
  * Creates (or refreshes) a pending invite and emails it. Callers must already have checked that the
- * inviter is an admin of `tenant`. Respects the plan member limit for new invites.
+ * inviter is an admin of `tenant`. There is no member limit: every seat is billed per user.
  */
 export async function createInvite(input: CreateInviteInput): Promise<{ success: true; emailSent: boolean } | { error: string }> {
   const email = normalizeEmail(input.email);
@@ -138,16 +138,6 @@ export async function createInvite(input: CreateInviteInput): Promise<{ success:
   const existingInvite = await prisma.invite.findFirst({
     where: { tenantId: input.tenant.id, email: { equals: email, mode: "insensitive" } },
   });
-
-  // A refreshed pending invite doesn't take a new seat; anything else does.
-  if (!existingInvite || existingInvite.status !== "PENDING") {
-    try {
-      await checkMemberLimit(input.tenant.id);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message.replace(/^Limit reached\.\s*/, "") : "Has alcanzado el límite de miembros de tu plan.";
-      return { error: msg };
-    }
-  }
 
   const token = newToken();
   const data = {
@@ -236,6 +226,7 @@ export async function acceptInviteForUser(
     }),
     prisma.invite.update({ where: { id: invite.id }, data: { status: "ACCEPTED" } }),
   ]);
+  await syncSubscriptionSeats(invite.tenantId);
 
   return { success: true, slug: invite.tenant.slug };
 }

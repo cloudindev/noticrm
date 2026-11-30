@@ -1,18 +1,23 @@
 "use client";
 
-import React, { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { toast } from 'sonner';
-import { resetPasswordAction } from '../actions';
+import React, { useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { toast } from "sonner";
+import { resetPasswordAction } from "../actions";
+import { AuthAlert, authInputClass, authLabelClass, authPrimaryButtonClass, fieldErrorClass } from "./auth-ui";
+import { MIN_PASSWORD_LENGTH, PasswordInput, PasswordStrength } from "./password-input";
 
 const schema = z
   .object({
-    password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
+    password: z
+      .string()
+      .min(MIN_PASSWORD_LENGTH, `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres`)
+      .max(200, "La contraseña es demasiado larga"),
     confirmPassword: z.string().min(1, "Repite la contraseña"),
   })
   .refine((d) => d.password === d.confirmPassword, { message: "Las contraseñas no coinciden", path: ["confirmPassword"] });
@@ -27,6 +32,12 @@ export function ResetPasswordForm({ token, email }: { token: string; email: stri
     resolver: zodResolver(schema),
     defaultValues: { password: "", confirmPassword: "" },
   });
+  const password = useWatch({ control: form.control, name: "password" });
+
+  const { setFocus } = form;
+  useEffect(() => {
+    if (window.matchMedia("(pointer: fine)").matches) setFocus("password");
+  }, [setFocus]);
 
   async function onSubmit(data: FormValues) {
     setIsLoading(true);
@@ -48,24 +59,27 @@ export function ResetPasswordForm({ token, email }: { token: string; email: stri
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-        {error && (
-          <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {error}
-          </div>
-        )}
+      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
+        {error && <AuthAlert variant="error">{error}</AuthAlert>}
         {/* Hidden username helps password managers associate the new password. */}
         <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
         <FormField
           control={form.control}
           name="password"
           render={({ field }) => (
-            <FormItem className="flex flex-col gap-1 space-y-0">
-              <FormLabel>Nueva contraseña</FormLabel>
+            <FormItem className="flex flex-col gap-1.5 space-y-0">
+              <FormLabel className={authLabelClass}>Nueva contraseña</FormLabel>
               <FormControl>
-                <Input type="password" autoComplete="new-password" placeholder="Mínimo 8 caracteres" disabled={isLoading} {...field} />
+                <PasswordInput
+                  autoComplete="new-password"
+                  placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
+                  disabled={isLoading}
+                  className={authInputClass}
+                  {...field}
+                />
               </FormControl>
-              <FormMessage />
+              <PasswordStrength password={password ?? ""} />
+              <FormMessage className={fieldErrorClass} />
             </FormItem>
           )}
         />
@@ -73,17 +87,18 @@ export function ResetPasswordForm({ token, email }: { token: string; email: stri
           control={form.control}
           name="confirmPassword"
           render={({ field }) => (
-            <FormItem className="flex flex-col gap-1 space-y-0">
-              <FormLabel>Repite la contraseña</FormLabel>
+            <FormItem className="flex flex-col gap-1.5 space-y-0">
+              <FormLabel className={authLabelClass}>Repite la contraseña</FormLabel>
               <FormControl>
-                <Input type="password" autoComplete="new-password" disabled={isLoading} {...field} />
+                <PasswordInput autoComplete="new-password" disabled={isLoading} className={authInputClass} {...field} />
               </FormControl>
-              <FormMessage />
+              <FormMessage className={fieldErrorClass} />
             </FormItem>
           )}
         />
-        <Button type="submit" className="mt-2" disabled={isLoading}>
-          {isLoading ? "Guardando..." : "Guardar contraseña"}
+        <Button type="submit" className={`mt-1 ${authPrimaryButtonClass}`} disabled={isLoading}>
+          {isLoading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          {isLoading ? "Guardando…" : "Guardar nueva contraseña"}
         </Button>
       </form>
     </Form>

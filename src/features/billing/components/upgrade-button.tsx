@@ -8,19 +8,11 @@ import { createCheckoutSessionAction, createCustomerPortalSessionAction } from "
 
 type ButtonProps = Omit<React.ComponentProps<typeof Button>, "onClick">;
 
-export function UpgradeButton({
-  tenantSlug,
-  productId,
-  isAnnual = false,
-  children,
-  disabled,
-  ...props
-}: ButtonProps & { tenantSlug: string; productId: string; isAnnual?: boolean }) {
+function useRedirectAction(action: () => Promise<{ success: true; url: string } | { error: string }>) {
   const [loading, setLoading] = useState(false);
-
-  const handle = async () => {
+  const run = async () => {
     setLoading(true);
-    const res = await createCheckoutSessionAction(tenantSlug, productId, isAnnual);
+    const res = await action();
     if ("error" in res) {
       setLoading(false);
       toast.error(res.error);
@@ -28,31 +20,25 @@ export function UpgradeButton({
     }
     window.location.href = res.url;
   };
+  return { loading, run };
+}
 
+/** Starts Stripe Checkout for the single NotiCRM plan. */
+export function UpgradeButton({ tenantSlug, children, disabled, ...props }: ButtonProps & { tenantSlug: string }) {
+  const { loading, run } = useRedirectAction(() => createCheckoutSessionAction(tenantSlug));
   return (
-    <Button onClick={handle} disabled={disabled || loading} {...props}>
+    <Button onClick={run} disabled={disabled || loading} {...props}>
       {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       {children}
     </Button>
   );
 }
 
+/** Opens the Stripe customer portal (payment method, invoices, cancellation). */
 export function PortalButton({ tenantSlug, children, disabled, ...props }: ButtonProps & { tenantSlug: string }) {
-  const [loading, setLoading] = useState(false);
-
-  const handle = async () => {
-    setLoading(true);
-    const res = await createCustomerPortalSessionAction(tenantSlug);
-    if ("error" in res) {
-      setLoading(false);
-      toast.error(res.error);
-      return;
-    }
-    window.location.href = res.url;
-  };
-
+  const { loading, run } = useRedirectAction(() => createCustomerPortalSessionAction(tenantSlug));
   return (
-    <Button onClick={handle} disabled={disabled || loading} {...props}>
+    <Button onClick={run} disabled={disabled || loading} {...props}>
       {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       {children}
     </Button>

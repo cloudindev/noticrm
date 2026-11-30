@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { createHash } from "crypto";
 import { computeTotals, formatFullNumber, type CalcLine } from "../src/features/invoicing/calc";
+import { markWorkspaceActive } from "../src/features/billing/server/workspace-status";
 
 const prisma = new PrismaClient();
 const SLUG = "acme-corp";
@@ -89,6 +90,9 @@ async function main() {
   // Run `npm run seed` first: it creates the acme-corp workspace and admin user.
   const tenant = await prisma.tenant.findUniqueOrThrow({ where: { slug: SLUG } });
   const admin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@acmecorp.com" } });
+
+  // Demo workspace: active subscription that never expires (no trial banner, never read-only).
+  await markWorkspaceActive(tenant.id, prisma);
 
   const existing = await prisma.company.count({ where: { tenantId: tenant.id } });
   if (existing > 0 && !RESET) {

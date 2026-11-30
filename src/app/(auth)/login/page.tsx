@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { LoginForm } from "@/features/auth/components/form-login";
+import { AuthHeader, AuthSwitch, authLinkClass } from "@/features/auth/components/auth-ui";
 import { safeCallbackPath } from "@/features/auth/server/app-url";
 import { getHomePathForUser } from "@/features/auth/server/home-path";
 
@@ -29,27 +30,22 @@ export default async function LoginPage({
   const registerHref = callbackUrl ? `/register?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/register";
 
   return (
-    <div className="flex w-full flex-col justify-center space-y-6">
-      <div className="flex flex-col space-y-2 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">Bienvenido de nuevo</h1>
-        <p className="text-sm text-muted-foreground">Introduce tus credenciales para continuar</p>
-      </div>
+    <div className="flex flex-col gap-7">
+      <AuthHeader title="Bienvenido de nuevo" description="Inicia sesión en tu espacio de trabajo de NotiCRM." />
 
-      <div className="grid gap-6">
-        <LoginForm
-          callbackUrl={callbackUrl}
-          defaultEmail={first(sp.email) ?? ""}
-          notice={first(sp.reset) ? "reset" : first(sp.registered) ? "registered" : null}
-          errorCode={first(sp.error) ?? null}
-        />
-      </div>
+      <LoginForm
+        callbackUrl={callbackUrl}
+        defaultEmail={first(sp.email) ?? ""}
+        notice={first(sp.reset) ? "reset" : first(sp.registered) ? "registered" : null}
+        errorCode={first(sp.error) ?? null}
+      />
 
-      <p className="px-8 text-center text-sm text-muted-foreground">
-        ¿No tienes una cuenta?{" "}
-        <Link href={registerHref} className="underline underline-offset-4 hover:text-primary">
-          Regístrate gratis
+      <AuthSwitch>
+        ¿Aún no tienes cuenta?{" "}
+        <Link href={registerHref} className={authLinkClass}>
+          Pruébalo gratis 14 días
         </Link>
-      </p>
+      </AuthSwitch>
     </div>
   );
 }

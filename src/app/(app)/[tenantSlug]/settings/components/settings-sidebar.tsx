@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Blocks, Sparkles } from "lucide-react";
+import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -28,8 +28,7 @@ export function SettingsSidebar({ tenantSlug }: { tenantSlug: string }) {
         { href: `${base}/general`, label: "General", icon: Building, keywords: "general nombre logo exportar datos csv eliminar espacio zona de peligro" },
         { href: `${base}/members`, label: "Miembros", icon: Users, keywords: "miembros roles permisos invitar equipo usuarios" },
         { href: `${base}/ai`, label: "Inteligencia artificial", icon: Sparkles, keywords: "inteligencia artificial ia ai api key claude chatgpt gemini modelo" },
-        { href: `${base}/plans`, label: "Planes", icon: Blocks, keywords: "planes precios límites mejorar upgrade" },
-        { href: `${base}/billing`, label: "Suscripción", icon: CreditCard, keywords: "suscripción pago tarjeta stripe uso asientos registros cancelar" },
+        { href: `${base}/billing`, label: "Suscripción", icon: CreditCard, keywords: "suscripción plan planes precio prueba pago tarjeta stripe usuarios asientos facturas cancelar activar upgrade" },
       ],
     },
   ];

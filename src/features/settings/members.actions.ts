@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext } from "@/lib/tenant";
+import { syncSubscriptionSeats } from "@/features/billing/server/seats";
 import {
   canAssignRole,
   createInvite,
@@ -85,7 +86,7 @@ export async function updateMemberPermissionsAction(
 
 export async function revokeMembershipAction(tenantSlug: string, membershipId: string): Promise<Ok | Fail> {
   try {
-    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true, allowExpired: true });
 
     const target = await prisma.membership.findFirst({
       where: { id: membershipId, tenantId: ctx.tenant.id },
@@ -96,6 +97,7 @@ export async function revokeMembershipAction(tenantSlug: string, membershipId: s
     if (target.role === "OWNER") return { error: "No se puede eliminar a un propietario del espacio de trabajo." };
 
     await prisma.membership.delete({ where: { id: target.id } });
+    await syncSubscriptionSeats(ctx.tenant.id);
 
     revalidatePath(membersPath(tenantSlug));
     return { success: true as const };
@@ -133,7 +135,7 @@ export async function resendInviteAction(tenantSlug: string, inviteId: string): 
 
 export async function cancelInviteAction(tenantSlug: string, inviteId: string): Promise<Ok | Fail> {
   try {
-    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true, allowExpired: true });
 
     const res = await prisma.invite.deleteMany({ where: { id: inviteId, tenantId: ctx.tenant.id } });
     if (res.count === 0) return { error: "Invitación no encontrada." };

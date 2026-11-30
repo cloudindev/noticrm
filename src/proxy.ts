@@ -17,6 +17,8 @@ export default auth((req) => {
     pathname.startsWith("/forgot-password") ||
     pathname === "/reset-password" ||
     pathname === "/invite" ||
+    pathname === "/terms" ||
+    pathname === "/privacy" ||
     pathname === "/"
   ) {
     return NextResponse.next();

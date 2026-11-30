@@ -86,7 +86,7 @@ export async function createTask(
 
 export async function updateTaskStatus(tenantSlug: string, taskId: string, completed: boolean) {
   try {
-    const ctx = await requireActionContext(tenantSlug, { section: "tasks" });
+    const ctx = await requireActionContext(tenantSlug, { section: "tasks", write: true });
     const task = await prisma.task.findFirst({ where: { id: taskId, tenantId: ctx.tenant.id } });
     if (!task) return { error: "Tarea no encontrada" };
     // Members without edit rights can still complete tasks assigned to them.
@@ -150,7 +150,7 @@ export async function updateTask(
 
 export async function deleteTask(tenantSlug: string, taskId: string) {
   try {
-    const ctx = await requireActionContext(tenantSlug, { section: "tasks" });
+    const ctx = await requireActionContext(tenantSlug, { section: "tasks", write: true });
     const task = await prisma.task.findFirst({ where: { id: taskId, tenantId: ctx.tenant.id } });
     if (!task) return { error: "Tarea no encontrada" };
     if (task.assigneeId !== ctx.userId) await requireActionContext(tenantSlug, { section: "tasks", operation: "delete" });

@@ -1,7 +1,6 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { checkRecordLimit } from "@/lib/limits";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { EMAIL_RE, clean, logActivity, logoFromWebsite, revalidateTenant } from "@/lib/crm";
 import { deleteRecord, updateRecordField } from "@/features/records/actions";
@@ -9,11 +8,6 @@ import { deleteRecord, updateRecordField } from "@/features/records/actions";
 export async function createCompany(tenantSlug: string, formData: FormData) {
   try {
     const ctx = await requireActionContext(tenantSlug, { section: "companies", operation: "create" });
-    try {
-      await checkRecordLimit(ctx.tenant.id);
-    } catch (err) {
-      return { error: (err as Error).message };
-    }
 
     const f = (k: string) => clean(formData.get(k));
     const entityType = f("entityType") === "INDIVIDUAL" ? "INDIVIDUAL" : "COMPANY";

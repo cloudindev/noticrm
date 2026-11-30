@@ -214,7 +214,7 @@ export async function createNote(
 ): Promise<Result<{ note: { id: string; content: string; createdAt: string; authorName: string | null } }>> {
   try {
     if (!isEntityType(entityType)) return { error: "Tipo de registro no válido" };
-    const ctx = await requireActionContext(tenantSlug, { section: SECTION[entityType] });
+    const ctx = await requireActionContext(tenantSlug, { section: SECTION[entityType], write: true });
     const text = content.trim();
     if (!text) return { error: "La nota está vacía" };
     if (!(await findRecord(ctx, entityType, entityId))) return { error: "Registro no encontrado" };
@@ -249,7 +249,7 @@ export async function createNote(
 
 export async function updateNote(tenantSlug: string, noteId: string, content: string): Promise<Result> {
   try {
-    const ctx = await requireActionContext(tenantSlug);
+    const ctx = await requireActionContext(tenantSlug, { write: true });
     const note = await prisma.note.findFirst({ where: { id: noteId, tenantId: ctx.tenant.id } });
     if (!note) return { error: "Nota no encontrada" };
     if (note.authorId !== ctx.userId && ctx.membership.role !== "OWNER" && ctx.membership.role !== "ADMIN")
@@ -266,7 +266,7 @@ export async function updateNote(tenantSlug: string, noteId: string, content: st
 
 export async function deleteNote(tenantSlug: string, noteId: string): Promise<Result> {
   try {
-    const ctx = await requireActionContext(tenantSlug);
+    const ctx = await requireActionContext(tenantSlug, { write: true });
     const note = await prisma.note.findFirst({ where: { id: noteId, tenantId: ctx.tenant.id } });
     if (!note) return { error: "Nota no encontrada" };
     if (note.authorId !== ctx.userId && ctx.membership.role !== "OWNER" && ctx.membership.role !== "ADMIN")

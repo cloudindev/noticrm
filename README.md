@@ -18,6 +18,12 @@ npm run dev               # http://localhost:3000
 `npm run seed:demo:reset` borra los datos CRM de `acme-corp` y vuelve a generar la demo.
 Usuarios demo: `admin@acmecorp.com`, `laura@acmecorp.com`, `javier@acmecorp.com` (contraseña `admin123`).
 
+`SPACIO_PASSWORD=… npm run seed:spacio` crea el workspace demo `spacio-soluciones` (Roberto Fernández).
+
+## Suscripción
+
+Un único plan con todo incluido: **49 € por usuario y mes + IVA**, 14 días de prueba sin tarjeta. Al terminar la prueba sin suscripción, o si se cancela, el workspace pasa a **solo lectura**; nunca se borran datos. Los asientos se sincronizan con Stripe al añadir o quitar miembros.
+
 ## Variables de entorno
 
 | Variable | Uso |
@@ -28,7 +34,7 @@ Usuarios demo: `admin@acmecorp.com`, `laura@acmecorp.com`, `javier@acmecorp.com`
 | `RESEND_API_KEY`, `EMAIL_FROM` | Envío de invitaciones, recuperación de contraseña y emails a contactos. Sin clave, los enlaces se registran en el log del servidor. |
 | `NEXT_PUBLIC_APP_URL` | URL pública (para enlaces en emails) si no se puede deducir de la petición. |
 | `S3_*` | Subida de avatares y logos (`S3_PUBLIC_ENDPOINT`, `S3_INTERNAL_ENDPOINT`, `S3_BUCKET_NAME`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`). |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Suscripciones. Opcional: sin ellas los planes se muestran con el pago desactivado. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | Suscripción (plan único de 49 €/usuario/mes, 14 días de prueba). `STRIPE_PRICE_ID` es opcional: sin él el precio se crea en línea. Sin claves, el botón de pago aparece desactivado. |
 
 Las claves de IA (Anthropic, OpenAI, Gemini) **no** van en variables de entorno: cada workspace configura la suya en *Ajustes → Inteligencia artificial*.
 

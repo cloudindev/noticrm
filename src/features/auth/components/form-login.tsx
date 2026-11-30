@@ -1,19 +1,22 @@
 "use client";
 
-import React, { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { signIn } from 'next-auth/react';
-import Link from 'next/link';
-import { getPostLoginRedirectAction } from '../actions';
+import React, { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import Link from "next/link";
+import { signIn } from "next-auth/react";
+import { Loader2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { getPostLoginRedirectAction } from "../actions";
+import { AuthAlert, authInputClass, authLabelClass, authLinkClass, authPrimaryButtonClass, fieldErrorClass } from "./auth-ui";
+import { PasswordInput } from "./password-input";
 
 const loginSchema = z.object({
-  email: z.string().trim().email("Introduce un email válido"),
-  password: z.string().min(1, "La contraseña es obligatoria"),
+  email: z.string().trim().min(1, "Introduce tu email").email("Introduce un email válido"),
+  password: z.string().min(1, "Introduce tu contraseña"),
 });
 
 type FormValues = z.infer<typeof loginSchema>;
@@ -28,6 +31,11 @@ const ERROR_MESSAGES: Record<string, string> = {
 function friendlyError(code: string | null | undefined) {
   if (!code) return null;
   return ERROR_MESSAGES[code] ?? "No se pudo iniciar sesión. Inténtalo de nuevo.";
+}
+
+/** Only autofocus where it won't pop up a virtual keyboard. */
+function canAutofocus() {
+  return typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches;
 }
 
 export function LoginForm({
@@ -49,6 +57,11 @@ export function LoginForm({
     defaultValues: { email: defaultEmail, password: "" },
   });
 
+  const { setFocus } = form;
+  useEffect(() => {
+    if (canAutofocus()) setFocus(defaultEmail ? "password" : "email");
+  }, [setFocus, defaultEmail]);
+
   async function onSubmit(data: FormValues) {
     setIsLoading(true);
     setError(null);
@@ -62,6 +75,8 @@ export function LoginForm({
       if (!result || result.error || result.url?.includes("error=")) {
         setError(friendlyError(result?.code || result?.error || "CredentialsSignin"));
         setIsLoading(false);
+        form.resetField("password");
+        form.setFocus("password");
         return;
       }
 
@@ -74,36 +89,52 @@ export function LoginForm({
     }
   }
 
+  const credentialsError = error === ERROR_MESSAGES.CredentialsSignin;
+
   return (
-    <div className="flex flex-col gap-4">
-      {notice === "registered" && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[13px] text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
-          ¡Cuenta creada! Inicia sesión con tus credenciales.
-        </div>
+    <div className="flex flex-col gap-5">
+      {notice === "registered" && !error && (
+        <AuthAlert variant="success">¡Cuenta creada! Inicia sesión con tus credenciales.</AuthAlert>
       )}
-      {notice === "reset" && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[13px] text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
-          Contraseña actualizada. Ya puedes iniciar sesión con la nueva contraseña.
-        </div>
+      {notice === "reset" && !error && (
+        <AuthAlert variant="success">Contraseña actualizada. Ya puedes iniciar sesión con la nueva contraseña.</AuthAlert>
       )}
       {error && (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        <AuthAlert variant="error">
           {error}
-        </div>
+          {credentialsError && (
+            <>
+              {" "}
+              <Link href="/forgot-password" className="font-medium underline underline-offset-2">
+                ¿Restablecer contraseña?
+              </Link>
+            </>
+          )}
+        </AuthAlert>
       )}
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
           <FormField
             control={form.control}
             name="email"
             render={({ field }) => (
-              <FormItem className="flex flex-col gap-1 space-y-0">
-                <FormLabel>Correo electrónico</FormLabel>
+              <FormItem className="flex flex-col gap-1.5 space-y-0">
+                <FormLabel className={authLabelClass}>Email</FormLabel>
                 <FormControl>
-                  <Input type="email" autoComplete="email" placeholder="nombre@ejemplo.com" disabled={isLoading} {...field} />
+                  <Input
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="nombre@empresa.com"
+                    disabled={isLoading}
+                    className={authInputClass}
+                    {...field}
+                  />
                 </FormControl>
-                <FormMessage />
+                <FormMessage className={fieldErrorClass} />
               </FormItem>
             )}
           />
@@ -111,24 +142,32 @@ export function LoginForm({
           <FormField
             control={form.control}
             name="password"
-            render={({ field }) => (
-              <FormItem className="flex flex-col gap-1 space-y-0">
+            render={({ field, fieldState }) => (
+              <FormItem className="flex flex-col gap-1.5 space-y-0">
                 <div className="flex items-center justify-between">
-                  <FormLabel>Contraseña</FormLabel>
-                  <Link href="/forgot-password" className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                  <FormLabel className={authLabelClass}>Contraseña</FormLabel>
+                  <Link href="/forgot-password" className={`text-[12.5px] ${authLinkClass}`}>
                     ¿Has olvidado tu contraseña?
                   </Link>
                 </div>
                 <FormControl>
-                  <Input type="password" autoComplete="current-password" disabled={isLoading} {...field} />
+                  <PasswordInput
+                    autoComplete="current-password"
+                    placeholder="Tu contraseña"
+                    disabled={isLoading}
+                    aria-invalid={credentialsError || fieldState.invalid}
+                    className={authInputClass}
+                    {...field}
+                  />
                 </FormControl>
-                <FormMessage />
+                <FormMessage className={fieldErrorClass} />
               </FormItem>
             )}
           />
 
-          <Button type="submit" className="mt-2" disabled={isLoading}>
-            {isLoading ? "Iniciando sesión..." : "Iniciar sesión"}
+          <Button type="submit" className={`mt-1 ${authPrimaryButtonClass}`} disabled={isLoading}>
+            {isLoading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            {isLoading ? "Iniciando sesión…" : "Iniciar sesión"}
           </Button>
         </form>
       </Form>

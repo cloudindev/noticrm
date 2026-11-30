@@ -1,7 +1,6 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { PLAN_LIMITS } from "@/lib/limits";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { EMAIL_RE, isEntityType, logActivity, logoFromWebsite, revalidateTenant } from "@/lib/crm";
 import { LEAD_STAGES } from "@/features/leads/constants";
@@ -85,14 +84,6 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
     const ctx = await requireActionContext(tenantSlug, { section, operation: "create" });
     if (rows.length === 0) return { error: "El archivo no tiene filas" };
     if (rows.length > 5000) return { error: "Máximo 5.000 filas por importación" };
-
-    const [c, p, l] = await Promise.all([
-      prisma.company.count({ where: { tenantId: ctx.tenant.id } }),
-      prisma.person.count({ where: { tenantId: ctx.tenant.id } }),
-      prisma.lead.count({ where: { tenantId: ctx.tenant.id } }),
-    ]);
-    const max = PLAN_LIMITS[ctx.tenant.planTier].records;
-    if (c + p + l + rows.length > max) return { error: `Tu plan permite ${max} registros. Esta importación lo superaría.` };
 
     const companyCache = new Map<string, string>();
     const companyIdFor = async (name: string) => {

@@ -13,6 +13,7 @@
     "seed": "npx prisma db seed",
     "seed:demo": "npx tsx prisma/seed-demo.ts",
     "seed:demo:reset": "npx tsx prisma/seed-demo.ts --reset",
+    "seed:spacio": "npx tsx prisma/seed-spacio.ts",
     "db:push": "npx prisma db push",
     "typecheck": "tsc --noEmit"
   },

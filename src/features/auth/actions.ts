@@ -25,7 +25,7 @@ type Fail = { error: string };
  * ------------------------------------------------------------------------- */
 
 const registerSchema = z.object({
-  name: z.string().trim().max(100).optional(),
+  name: z.string().trim().min(1).max(100),
   email: z.string().trim().email(),
   password: z.string().min(MIN_PASSWORD).max(200),
   inviteToken: z.string().optional(),
@@ -37,22 +37,22 @@ const registerSchema = z.object({
  */
 export async function registerAction(
   formData: FormData
-): Promise<{ success: true; email: string; redirectTo: string } | Fail> {
+): Promise<{ success: true; email: string; redirectTo: string } | (Fail & { code?: "EMAIL_TAKEN" })> {
   try {
     const parsed = registerSchema.safeParse(Object.fromEntries(formData.entries()));
     if (!parsed.success) {
-      return { error: "Revisa los datos: email válido y contraseña de al menos 8 caracteres." };
+      return { error: "Revisa los datos: nombre, email válido y contraseña de al menos 8 caracteres." };
     }
 
     const email = normalizeEmail(parsed.data.email);
-    const name = parsed.data.name?.trim() || null;
+    const name = parsed.data.name;
 
     const existingUser = await prisma.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
       select: { id: true },
     });
     if (existingUser) {
-      return { error: "Ya existe una cuenta con este email. Inicia sesión." };
+      return { error: "Ya existe una cuenta con este email.", code: "EMAIL_TAKEN" as const };
     }
 
     const invite = parsed.data.inviteToken ? await findInviteByToken(parsed.data.inviteToken) : null;

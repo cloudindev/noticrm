@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { RegisterForm } from "@/features/auth/components/form-register";
+import { AuthAlert, AuthHeader, AuthSwitch, authLinkClass } from "@/features/auth/components/auth-ui";
 import { safeCallbackPath } from "@/features/auth/server/app-url";
 import { getHomePathForUser } from "@/features/auth/server/home-path";
 import { findInviteByToken, isInviteExpired } from "@/features/auth/server/invites";
@@ -37,41 +38,41 @@ export default async function RegisterPage({
       : "/login";
 
   return (
-    <div className="flex w-full flex-col justify-center space-y-6">
-      <div className="flex flex-col space-y-2 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">Crea tu cuenta</h1>
-        <p className="text-sm text-muted-foreground">
-          {validInvite
-            ? <>Crea tu cuenta para unirte a <span className="font-medium text-foreground">{validInvite.tenant.name}</span></>
-            : "Introduce tus datos a continuación para comenzar"}
-        </p>
-      </div>
+    <div className="flex flex-col gap-7">
+      <AuthHeader
+        title={validInvite ? <>Únete a {validInvite.tenant.name}</> : "Crea tu cuenta"}
+        description={
+          validInvite
+            ? "Crea tu cuenta para aceptar la invitación y entrar en el espacio de trabajo."
+            : "Empieza a gestionar contactos, oportunidades y facturas en minutos."
+        }
+      />
 
       {inviteToken && !validInvite && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-          La invitación no es válida o ha caducado. Puedes crear una cuenta igualmente.
-        </div>
+        <AuthAlert variant="warning">La invitación no es válida o ha caducado. Puedes crear una cuenta igualmente.</AuthAlert>
       )}
 
-      <div className="grid gap-6">
-        <RegisterForm
-          lockedEmail={validInvite?.email}
-          inviteToken={validInvite?.token}
-          callbackUrl={callbackUrl}
-        />
+      <RegisterForm lockedEmail={validInvite?.email} inviteToken={validInvite?.token} callbackUrl={callbackUrl} />
+
+      <div className="flex flex-col gap-3">
+        <AuthSwitch>
+          ¿Ya tienes una cuenta?{" "}
+          <Link href={loginHref} className={authLinkClass}>
+            Inicia sesión
+          </Link>
+        </AuthSwitch>
+        <p className="text-[12px] leading-relaxed text-muted-foreground">
+          Al crear una cuenta aceptas los{" "}
+          <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
+            Términos de servicio
+          </Link>{" "}
+          y la{" "}
+          <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+            Política de privacidad
+          </Link>{" "}
+          de NotiCRM.
+        </p>
       </div>
-
-      <p className="px-8 text-center text-[13px] text-muted-foreground">
-        Al continuar, aceptas nuestros{" "}
-        <Link href="/terms" className="underline underline-offset-4 hover:text-primary">Términos de servicio</Link>{" "}
-        y nuestra{" "}
-        <Link href="/privacy" className="underline underline-offset-4 hover:text-primary">Política de privacidad</Link>.
-      </p>
-
-      <p className="px-8 text-center text-sm text-muted-foreground">
-        ¿Ya tienes una cuenta?{" "}
-        <Link href={loginHref} className="underline underline-offset-4 hover:text-primary">Iniciar sesión</Link>
-      </p>
     </div>
   );
 }

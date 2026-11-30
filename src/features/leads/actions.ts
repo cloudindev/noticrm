@@ -1,7 +1,6 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { checkRecordLimit } from "@/lib/limits";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { assertEntityInTenant, clean, logActivity, revalidateTenant } from "@/lib/crm";
 import { deleteRecord, updateRecordField } from "@/features/records/actions";
@@ -10,11 +9,6 @@ import { LEAD_SOURCES, isStage, stageProbability } from "./constants";
 export async function createLead(tenantSlug: string, formData: FormData) {
   try {
     const ctx = await requireActionContext(tenantSlug, { section: "leads", operation: "create" });
-    try {
-      await checkRecordLimit(ctx.tenant.id);
-    } catch (err) {
-      return { error: (err as Error).message };
-    }
 
     const f = (k: string) => clean(formData.get(k));
     const name = f("name");

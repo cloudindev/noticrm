@@ -1,32 +1,107 @@
-import type { PlanTier } from "@prisma/client";
-import { PLAN_LIMITS } from "@/lib/limits";
+/**
+ * NotiCRM has a single plan: everything included, billed per seat (workspace member).
+ * Pure module: safe to import from server and client components.
+ */
 
-/** Paid plans sold through Stripe. Product IDs live in the Stripe dashboard. */
-export const PAID_PLANS: {
-  tier: Exclude<PlanTier, "TRIAL">;
-  name: string;
-  productId: string;
-  price: number;
-  tagline: string;
-  popular?: boolean;
-}[] = [
-  { tier: "SOLO", name: "Solo", productId: "prod_UJPwD4rYyYsCaW", price: 19, tagline: "Para profesionales independientes" },
-  { tier: "TEAM", name: "Team", productId: "prod_UJPxwLOTTAv6sO", price: 29, tagline: "Para equipos comerciales pequeños" },
-  { tier: "PRO", name: "Pro", productId: "prod_UJPyHli8umFJxW", price: 49, tagline: "Para equipos en crecimiento", popular: true },
-  { tier: "UNLIMITED", name: "Corporate", productId: "prod_UJPzL4zPBJOC1r", price: 69, tagline: "Sin límites de usuarios ni registros" },
-];
+export const TRIAL_DAYS = 14;
 
-export const PLAN_NAMES: Record<PlanTier, string> = {
-  TRIAL: "Prueba",
-  SOLO: "Solo",
-  TEAM: "Team",
-  PRO: "Pro",
-  UNLIMITED: "Corporate",
+export const PLAN = {
+  name: "NotiCRM",
+  price: 49,
+  /** Stripe amount in cents. */
+  unitAmount: 4900,
+  currency: "eur",
+  interval: "month",
+  perSeat: true,
+  features: [
+    "CRM completo: empresas, personas y oportunidades",
+    "Pipeline de ventas con vista kanban",
+    "Tareas, notas e historial de actividad",
+    "Emails y sincronización de cuentas",
+    "IA integrada con Claude, ChatGPT o Gemini",
+    "Facturación España: facturas y presupuestos",
+    "Informes y paneles de ventas",
+    "Importación y exportación CSV",
+    "Roles y permisos por miembro",
+    "Todos los módulos del marketplace",
+    "Registros y miembros ilimitados",
+  ],
+} as const;
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Stripe statuses that keep the workspace fully writable. */
+const PAID_STATUSES = new Set(["active", "trialing"]);
+
+export type BillingStatus = "trialing" | "active" | "past_due" | "expired";
+
+export type BillingTenant = {
+  createdAt: Date | string;
+  trialEndsAt?: Date | string | null;
+  subscriptionStatus?: string | null;
+  stripeSubscriptionId?: string | null;
+  stripeCurrentPeriodEnd?: Date | string | null;
+  planTier?: string | null;
 };
 
-export function tierForProduct(productId: string): PlanTier {
-  return PAID_PLANS.find((p) => p.productId === productId)?.tier ?? "TRIAL";
+export type BillingState = {
+  status: BillingStatus;
+  /** True when the workspace has a Stripe subscription (active, trialing in Stripe or past due). */
+  subscribed: boolean;
+  trialEndsAt: Date;
+  /** Whole days left in the free trial (0 once it has ended). */
+  trialDaysLeft: number;
+  /** Next renewal (or end of the Stripe trial) for subscribed workspaces. */
+  renewsAt: Date | null;
+  readOnly: boolean;
+  seats: number;
+  monthlyTotal: number;
+};
+
+const toDate = (d: Date | string) => (d instanceof Date ? d : new Date(d));
+
+export function trialEndFor(tenant: Pick<BillingTenant, "createdAt" | "trialEndsAt">): Date {
+  if (tenant.trialEndsAt) return toDate(tenant.trialEndsAt);
+  return new Date(toDate(tenant.createdAt).getTime() + TRIAL_DAYS * DAY);
 }
 
-/** Limits equal to the Corporate (UNLIMITED) plan's sentinel values are shown as "Ilimitado". */
-export const isUnlimited = (kind: "members" | "records", n: number) => n >= PLAN_LIMITS.UNLIMITED[kind];
+export function billingState(tenant: BillingTenant, opts: { seats?: number; now?: Date } = {}): BillingState {
+  const now = opts.now ?? new Date();
+  const seats = Math.max(1, opts.seats ?? 1);
+  const trialEndsAt = trialEndFor(tenant);
+  const trialDaysLeft = Math.max(0, Math.ceil((trialEndsAt.getTime() - now.getTime()) / DAY));
+  const renewsAt = tenant.stripeCurrentPeriodEnd ? toDate(tenant.stripeCurrentPeriodEnd) : null;
+
+  const s = tenant.subscriptionStatus ?? null;
+  // Rows paid before subscriptionStatus existed: a subscription id + a paid tier means active.
+  const legacyPaid = !s && !!tenant.stripeSubscriptionId && !!tenant.planTier && tenant.planTier !== "TRIAL";
+
+  let status: BillingStatus;
+  if ((s && PAID_STATUSES.has(s)) || legacyPaid) status = "active";
+  else if (s === "past_due") status = "past_due";
+  else status = now < trialEndsAt ? "trialing" : "expired";
+
+  const subscribed = status === "active" || status === "past_due";
+  return {
+    status,
+    subscribed,
+    trialEndsAt,
+    trialDaysLeft: status === "trialing" ? trialDaysLeft : 0,
+    renewsAt: subscribed ? renewsAt : null,
+    readOnly: status === "expired",
+    seats,
+    monthlyTotal: seats * PLAN.price,
+  };
+}
+
+export const TRIAL_EXPIRED_MESSAGE = "Tu periodo de prueba ha terminado. Activa la suscripción para seguir editando.";
+
+export const STATUS_LABEL: Record<BillingStatus, string> = {
+  trialing: "Prueba gratuita",
+  active: "Activa",
+  past_due: "Pago pendiente",
+  expired: "Prueba finalizada",
+};
+
+export const formatEuros = (n: number) =>
+  n.toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 0 });

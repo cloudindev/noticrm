@@ -1,7 +1,6 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { checkRecordLimit } from "@/lib/limits";
 import { actionError, ownerScope, requireActionContext } from "@/lib/tenant";
 import { EMAIL_RE, assertEntityInTenant, clean, logActivity, personName, revalidateTenant } from "@/lib/crm";
 import { deleteRecord } from "@/features/records/actions";
@@ -24,11 +23,6 @@ function readPerson(formData: FormData) {
 export async function createPerson(tenantSlug: string, formData: FormData) {
   try {
     const ctx = await requireActionContext(tenantSlug, { section: "people", operation: "create" });
-    try {
-      await checkRecordLimit(ctx.tenant.id);
-    } catch (err) {
-      return { error: (err as Error).message };
-    }
     const data = readPerson(formData);
     if (!data.name) return { error: "El nombre es obligatorio" };
     if (data.email && !EMAIL_RE.test(data.email)) return { error: "Email no válido" };

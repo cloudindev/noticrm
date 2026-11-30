@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Membership, Tenant } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { billingState, TRIAL_EXPIRED_MESSAGE } from "@/features/billing/plans";
 
 export type Section = "companies" | "people" | "leads" | "tasks";
 export type Operation = "create" | "edit" | "delete" | "export";
@@ -49,17 +50,36 @@ export async function requirePageContext(tenantSlug: string, section?: Section) 
   return ctx;
 }
 
-/** For server actions: throws AccessError when unauthenticated or unauthorized. */
-export async function requireActionContext(
-  tenantSlug: string,
-  opts: { section?: Section; operation?: Operation; adminOnly?: boolean } = {}
-) {
+export type ActionOptions = {
+  section?: Section;
+  operation?: Operation;
+  adminOnly?: boolean;
+  /** Marks an action that writes workspace data without a create/edit/delete operation (notes, chats…). */
+  write?: boolean;
+  /** Lets a write run even when the trial has expired (billing, removing seats). */
+  allowExpired?: boolean;
+};
+
+const WRITE_OPERATIONS: Operation[] = ["create", "edit", "delete"];
+
+/** True when the workspace's trial has ended without a subscription: data stays readable but not editable. */
+export function isReadOnlyWorkspace(tenant: Tenant) {
+  return billingState(tenant).readOnly;
+}
+
+/**
+ * For server actions: throws AccessError when unauthenticated or unauthorized, and for writes
+ * (create/edit/delete, admin actions or `write: true`) when the workspace's trial has expired.
+ */
+export async function requireActionContext(tenantSlug: string, opts: ActionOptions = {}) {
   const ctx = await loadContext(tenantSlug);
   if (!ctx) throw new AccessError("No autorizado");
   const m = ctx.membership;
   if (opts.adminOnly && !isAdmin(m)) throw new AccessError("Solo administradores pueden hacer esto");
   if (opts.section && !canAccess(m, opts.section)) throw new AccessError("No tienes acceso a esta sección");
   if (opts.operation && !can(m, opts.operation)) throw new AccessError("No tienes permiso para esta acción");
+  const isWrite = opts.write || opts.adminOnly || (opts.operation && WRITE_OPERATIONS.includes(opts.operation));
+  if (isWrite && !opts.allowExpired && isReadOnlyWorkspace(ctx.tenant)) throw new AccessError(TRIAL_EXPIRED_MESSAGE);
   return ctx;
 }
 

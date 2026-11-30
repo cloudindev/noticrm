@@ -9,6 +9,7 @@ import { actionError, requireActionContext } from "@/lib/tenant";
 import { getS3Client, getPublicS3Url } from "@/lib/s3";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { createInvite } from "@/features/auth/server/invites";
+import { newTrialEnd } from "@/features/billing/server/workspace-status";
 
 const MAX_UPLOAD = 5 * 1024 * 1024;
 
@@ -107,7 +108,7 @@ export async function createWorkspaceAction(formData: FormData): Promise<{ succe
     if (existingTenant) return { error: "Ese identificador ya está en uso." };
 
     const tenant = await prisma.$transaction(async (tx) => {
-      const t = await tx.tenant.create({ data: { name: companyName, slug } });
+      const t = await tx.tenant.create({ data: { name: companyName, slug, trialEndsAt: newTrialEnd() } });
       await tx.organization.create({ data: { tenantId: t.id, name: companyName, billingCountry } });
       await tx.membership.create({ data: { userId, tenantId: t.id, role: "OWNER" } });
       return t;

@@ -4,6 +4,8 @@ import { canAccess, isAdmin, requirePageContext } from "@/lib/tenant";
 import { initialsOf } from "@/lib/initials";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
+import { TrialBanner } from "@/features/billing/components/trial-banner";
+import { billingState } from "@/features/billing/plans";
 
 export default async function AppLayout({
   children,
@@ -28,6 +30,7 @@ export default async function AppLayout({
 
   const userName = user?.name || user?.email || "Usuario";
   const billingEnabled = (ctx.tenant.modules ?? []).includes("billing");
+  const billing = billingState(ctx.tenant);
 
   return (
     <CommandPaletteProvider tenantSlug={tenantSlug} billingEnabled={billingEnabled}>
@@ -48,7 +51,10 @@ export default async function AppLayout({
           openTasks={openTasks}
           billingEnabled={billingEnabled}
         />
-        <main className="flex-1 min-w-0 overflow-y-auto pt-12 md:pt-0">{children}</main>
+        <div className="flex flex-1 min-w-0 flex-col pt-12 md:pt-0">
+          <TrialBanner state={billing} tenantSlug={tenantSlug} admin={isAdmin(m)} />
+          <main className="flex-1 min-h-0 overflow-y-auto">{children}</main>
+        </div>
       </div>
     </CommandPaletteProvider>
   );

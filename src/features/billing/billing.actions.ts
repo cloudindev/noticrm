@@ -1,12 +1,15 @@
 "use server";
 
 import { headers } from "next/headers";
+import type Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 import { actionError, requireActionContext } from "@/lib/tenant";
-import { PAID_PLANS } from "./plans";
+import { billingState, PLAN } from "./plans";
 
 const NOT_CONFIGURED = "Los pagos no están configurados en este entorno.";
+/** Stripe rejects a subscription trial_end less than 48 hours in the future. */
+const MIN_TRIAL_END_MS = 48 * 60 * 60 * 1000 + 5 * 60 * 1000;
 
 async function originUrl() {
   const h = await headers();
@@ -18,19 +21,19 @@ async function originUrl() {
   }
 }
 
-export async function createCheckoutSessionAction(tenantSlug: string, productId: string, isAnnual = false) {
+/** Starts a Stripe Checkout for the single NotiCRM plan, one seat per workspace member. */
+export async function createCheckoutSessionAction(tenantSlug: string) {
   try {
-    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    // allowExpired: an expired workspace must still be able to pay.
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true, allowExpired: true });
     const stripe = getStripe();
     if (!stripe) return { error: NOT_CONFIGURED };
 
-    const plan = PAID_PLANS.find((p) => p.productId === productId);
-    if (!plan) return { error: "Plan no válido" };
-    if (ctx.tenant.planTier === plan.tier) return { error: "Ya estás en este plan" };
-
-    const prices = await stripe.prices.list({ product: productId, active: true, limit: 10 });
-    if (prices.data.length === 0) return { error: "Este plan no tiene un precio activo en Stripe." };
-    const price = prices.data.find((p) => p.recurring?.interval === (isAnnual ? "year" : "month")) || prices.data[0];
+    const seats = Math.max(1, await prisma.membership.count({ where: { tenantId: ctx.tenant.id } }));
+    const state = billingState(ctx.tenant, { seats });
+    if (state.subscribed && ctx.tenant.stripeSubscriptionId) {
+      return { error: "Este espacio ya tiene una suscripción activa. Gestiónala desde el portal de Stripe." };
+    }
 
     let customerId = ctx.tenant.stripeCustomerId;
     if (!customerId) {
@@ -43,15 +46,40 @@ export async function createCheckoutSessionAction(tenantSlug: string, productId:
       await prisma.tenant.update({ where: { id: ctx.tenant.id }, data: { stripeCustomerId: customerId } });
     }
 
+    const priceId = process.env.STRIPE_PRICE_ID;
+    const lineItem: NonNullable<Stripe.Checkout.SessionCreateParams["line_items"]>[number] = priceId
+      ? { price: priceId, quantity: seats }
+      : {
+          quantity: seats,
+          price_data: {
+            currency: PLAN.currency,
+            unit_amount: PLAN.unitAmount,
+            recurring: { interval: PLAN.interval },
+            product_data: { name: PLAN.name },
+            tax_behavior: "exclusive",
+          },
+        };
+
+    // Paying during the free trial keeps the remaining free days (Stripe needs trial_end ≥ 48h ahead).
+    const trialEndMs = state.trialEndsAt.getTime();
+    const keepTrial = state.status === "trialing" && trialEndMs - Date.now() >= MIN_TRIAL_END_MS;
+
     const domain = await originUrl();
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
+      customer_update: { name: "auto", address: "auto" },
       mode: "subscription",
-      line_items: [{ price: price.id, quantity: 1 }],
+      line_items: [lineItem],
       metadata: { tenantId: ctx.tenant.id },
-      subscription_data: { metadata: { tenantId: ctx.tenant.id } },
+      subscription_data: {
+        metadata: { tenantId: ctx.tenant.id },
+        ...(keepTrial && { trial_end: Math.floor(trialEndMs / 1000) }),
+      },
+      allow_promotion_codes: true,
+      tax_id_collection: { enabled: true },
+      billing_address_collection: "required",
       success_url: `${domain}/${ctx.tenant.slug}/settings/billing?success=true`,
-      cancel_url: `${domain}/${ctx.tenant.slug}/settings/plans?canceled=true`,
+      cancel_url: `${domain}/${ctx.tenant.slug}/settings/billing?canceled=true`,
     });
     if (!session.url) return { error: "Stripe no devolvió una URL de pago" };
     return { success: true as const, url: session.url };
@@ -62,7 +90,7 @@ export async function createCheckoutSessionAction(tenantSlug: string, productId:
 
 export async function createCustomerPortalSessionAction(tenantSlug: string) {
   try {
-    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true, allowExpired: true });
     const stripe = getStripe();
     if (!stripe) return { error: NOT_CONFIGURED };
     if (!ctx.tenant.stripeCustomerId) return { error: "Este espacio aún no tiene una suscripción en Stripe." };

@@ -36,8 +36,8 @@ export function UserProfileDropdown({ userName, userEmail, initials, image, tena
         <DropdownMenuItem className={item} render={<Link href={`/${tenantSlug}/settings/general`} />}>
           <Settings size={15} className="text-muted-foreground" /> Ajustes
         </DropdownMenuItem>
-        <DropdownMenuItem className={item} render={<Link href={`/${tenantSlug}/settings/plans`} />}>
-          <CreditCard size={15} className="text-muted-foreground" /> Plan y suscripción
+        <DropdownMenuItem className={item} render={<Link href={`/${tenantSlug}/settings/billing`} />}>
+          <CreditCard size={15} className="text-muted-foreground" /> Suscripción
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className={`${item} text-red-600`} render={<Link href="/signout" />}>

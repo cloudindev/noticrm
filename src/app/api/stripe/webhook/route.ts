@@ -1,26 +1,43 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
+import type { PlanTier } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
-import { tierForProduct } from "@/features/billing/plans";
 
 type SubscriptionLike = Stripe.Subscription & { current_period_end?: number };
 
+/** Statuses that count as a paying (or about-to-pay) workspace. */
+const SUBSCRIBED = new Set(["active", "trialing", "past_due"]);
+
 function subscriptionFields(sub: SubscriptionLike) {
   const item = sub.items.data[0];
-  const price = item?.price;
-  const productId = typeof price?.product === "string" ? price.product : price?.product?.id ?? "";
   // Older API versions expose current_period_end on the subscription, newer ones on the item.
   const periodEnd = sub.current_period_end ?? (item as unknown as { current_period_end?: number })?.current_period_end;
+  const tier: PlanTier = SUBSCRIBED.has(sub.status) ? "PRO" : "TRIAL";
   return {
     stripeSubscriptionId: sub.id,
-    stripePriceId: price?.id ?? null,
+    stripePriceId: item?.price?.id ?? null,
     stripeCurrentPeriodEnd: periodEnd ? new Date(periodEnd * 1000) : null,
-    planTier: tierForProduct(productId),
+    subscriptionStatus: sub.status,
+    planTier: tier,
   };
 }
 
 const customerIdOf = (c: string | Stripe.Customer | Stripe.DeletedCustomer | null) => (typeof c === "string" ? c : c?.id ?? null);
+
+/** Finds the workspace for a subscription: metadata.tenantId first, then the subscription id, then the customer. */
+async function tenantFor(sub: Pick<Stripe.Subscription, "id" | "customer" | "metadata">) {
+  const select = { id: true, stripeSubscriptionId: true } as const;
+  const tenantId = sub.metadata?.tenantId;
+  if (tenantId) {
+    const t = await prisma.tenant.findUnique({ where: { id: tenantId }, select });
+    if (t) return t;
+  }
+  const bySub = await prisma.tenant.findUnique({ where: { stripeSubscriptionId: sub.id }, select });
+  if (bySub) return bySub;
+  const customerId = customerIdOf(sub.customer);
+  return customerId ? prisma.tenant.findUnique({ where: { stripeCustomerId: customerId }, select }) : null;
+}
 
 export async function POST(req: Request) {
   const stripe = getStripe();
@@ -57,25 +74,44 @@ export async function POST(req: Request) {
         break;
       }
 
+      case "customer.subscription.created":
       case "customer.subscription.updated": {
         const sub = event.data.object as SubscriptionLike;
-        const customerId = customerIdOf(sub.customer);
-        if (!customerId) break;
-        const tenant = await prisma.tenant.findUnique({ where: { stripeCustomerId: customerId }, select: { id: true } });
-        if (tenant) await prisma.tenant.update({ where: { id: tenant.id }, data: subscriptionFields(sub) });
+        const tenant = await tenantFor(sub);
+        if (!tenant) break;
+        // Ignore updates for an older subscription once the workspace has a newer live one.
+        if (tenant.stripeSubscriptionId && tenant.stripeSubscriptionId !== sub.id && !SUBSCRIBED.has(sub.status)) break;
+        await prisma.tenant.update({ where: { id: tenant.id }, data: subscriptionFields(sub) });
         break;
       }
 
       case "customer.subscription.deleted": {
+        // Cancelling never deletes data: the workspace goes back to trial/unpaid (read-only once the trial is over).
         const sub = event.data.object as SubscriptionLike;
-        const customerId = customerIdOf(sub.customer);
+        const tenant = await tenantFor(sub);
+        if (!tenant) break;
+        if (tenant.stripeSubscriptionId && tenant.stripeSubscriptionId !== sub.id) break;
+        await prisma.tenant.update({
+          where: { id: tenant.id },
+          data: {
+            subscriptionStatus: "canceled",
+            stripeSubscriptionId: null,
+            stripePriceId: null,
+            stripeCurrentPeriodEnd: null,
+            planTier: "TRIAL",
+          },
+        });
+        break;
+      }
+
+      case "invoice.payment_failed": {
+        const invoice = event.data.object as Stripe.Invoice;
+        const customerId = customerIdOf(invoice.customer);
         if (!customerId) break;
-        const tenant = await prisma.tenant.findUnique({ where: { stripeCustomerId: customerId }, select: { id: true } });
-        if (tenant) {
-          // Product decision: when the subscription is cancelled the workspace and its data are deleted.
-          console.warn(`Deleting tenant ${tenant.id} due to subscription cancellation.`);
-          await prisma.tenant.delete({ where: { id: tenant.id } });
-        }
+        await prisma.tenant.updateMany({
+          where: { stripeCustomerId: customerId, stripeSubscriptionId: { not: null } },
+          data: { subscriptionStatus: "past_due" },
+        });
         break;
       }
     }

@@ -3,6 +3,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { findInviteByToken, isInviteExpired, normalizeEmail } from "@/features/auth/server/invites";
 import { AcceptInviteButton, SignOutToSwitchButton } from "@/features/auth/components/invite-actions";
+import { AuthHeader, authPrimaryLinkClass, authSecondaryLinkClass } from "@/features/auth/components/auth-ui";
+import { CheckCheck, Clock3, Link2Off } from "lucide-react";
 
 export const metadata = { title: "Invitación - NotiCRM" };
 
@@ -14,18 +16,24 @@ const ROLE_LABELS: Record<string, string> = {
   READ_ONLY: "solo lectura",
 };
 
-const primaryBtn =
-  "inline-flex h-9 w-full items-center justify-center rounded-md bg-[#2f6bff] px-4 text-sm font-medium text-white hover:bg-[#1a55e8]";
-const outlineBtn =
-  "inline-flex h-9 w-full items-center justify-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted";
+const primaryBtn = authPrimaryLinkClass;
+const outlineBtn = authSecondaryLinkClass;
 
-function Message({ title, children }: { title: string; children: React.ReactNode }) {
+function Message({
+  title,
+  icon,
+  description,
+  children,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  description: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
-    <div className="flex w-full flex-col justify-center space-y-6 text-center">
-      <div className="flex flex-col space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <div className="text-sm text-muted-foreground">{children}</div>
-      </div>
+    <div className="flex flex-col gap-7">
+      <AuthHeader icon={icon} title={title} description={description} />
+      {children}
     </div>
   );
 }
@@ -46,13 +54,14 @@ export default async function InvitePage({
 
   if (!invite) {
     return (
-      <Message title="Invitación no válida">
-        <p>El enlace de invitación no existe o ha sido cancelado. Pide a quien te invitó que te envíe uno nuevo.</p>
-        <div className="mt-6">
-          <Link href={sessionUser ? "/onboarding" : "/login"} className={primaryBtn}>
-            {sessionUser ? "Ir a mi espacio de trabajo" : "Iniciar sesión"}
-          </Link>
-        </div>
+      <Message
+        icon={<Link2Off />}
+        title="Invitación no válida"
+        description="El enlace de invitación no existe o ha sido cancelado. Pide a quien te invitó que te envíe uno nuevo."
+      >
+        <Link href={sessionUser ? "/onboarding" : "/login"} className={primaryBtn}>
+          {sessionUser ? "Ir a mi espacio de trabajo" : "Iniciar sesión"}
+        </Link>
       </Message>
     );
   }
@@ -67,26 +76,39 @@ export default async function InvitePage({
         })
       : null;
     return (
-      <Message title="Invitación ya utilizada">
-        <p>Esta invitación a <span className="font-medium text-foreground">{invite.tenant.name}</span> ya se ha aceptado.</p>
-        <div className="mt-6">
-          {member ? (
-            <Link href={`/${invite.tenant.slug}/home`} className={primaryBtn}>Ir a {invite.tenant.name}</Link>
-          ) : (
-            <Link href={`/login?email=${encodeURIComponent(invite.email)}`} className={primaryBtn}>Iniciar sesión</Link>
-          )}
-        </div>
+      <Message
+        icon={<CheckCheck />}
+        title="Invitación ya utilizada"
+        description={
+          <>
+            Esta invitación a <span className="font-medium text-foreground">{invite.tenant.name}</span> ya se ha aceptado.
+          </>
+        }
+      >
+        {member ? (
+          <Link href={`/${invite.tenant.slug}/home`} className={primaryBtn}>Ir a {invite.tenant.name}</Link>
+        ) : (
+          <Link href={`/login?email=${encodeURIComponent(invite.email)}`} className={primaryBtn}>Iniciar sesión</Link>
+        )}
       </Message>
     );
   }
 
   if (isInviteExpired(invite)) {
     return (
-      <Message title="Invitación caducada">
-        <p>
-          La invitación a <span className="font-medium text-foreground">{invite.tenant.name}</span> ha caducado.
-          Pide a {invite.inviter.name || invite.inviter.email || "un administrador"} que te la reenvíe.
-        </p>
+      <Message
+        icon={<Clock3 />}
+        title="Invitación caducada"
+        description={
+          <>
+            La invitación a <span className="font-medium text-foreground">{invite.tenant.name}</span> ha caducado.
+            Pide a {invite.inviter.name || invite.inviter.email || "un administrador"} que te la reenvíe.
+          </>
+        }
+      >
+        <Link href={sessionUser ? "/onboarding" : "/login"} className={outlineBtn}>
+          {sessionUser ? "Ir a mi espacio de trabajo" : "Iniciar sesión"}
+        </Link>
       </Message>
     );
   }
@@ -98,26 +120,33 @@ export default async function InvitePage({
     : null;
 
   return (
-    <div className="flex w-full flex-col justify-center space-y-6">
-      <div className="flex flex-col items-center space-y-3 text-center">
+    <div className="flex flex-col gap-7">
+      <div className="flex flex-col gap-2">
         {invite.tenant.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={invite.tenant.logoUrl} alt="" className="h-12 w-12 rounded-lg border border-border/60 object-cover" />
+          <img src={invite.tenant.logoUrl} alt="" className="mb-2 size-11 rounded-[10px] border border-border object-cover shadow-xs" />
         ) : (
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#2f6bff]/10 text-lg font-semibold text-[#2f6bff]">
+          <div className="mb-2 flex size-11 items-center justify-center rounded-[10px] bg-[#2f6bff] text-[17px] font-semibold text-white shadow-xs">
             {invite.tenant.name.charAt(0).toUpperCase()}
           </div>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight">Únete a {invite.tenant.name}</h1>
-        <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">{inviterName}</span> te ha invitado a unirte como{" "}
-          {ROLE_LABELS[invite.role] ?? "miembro"}.
+        <h1 className="text-[24px] leading-[1.2] font-semibold tracking-[-0.022em] sm:text-[26px]">Únete a {invite.tenant.name}</h1>
+        <p className="text-[14px] leading-relaxed text-muted-foreground">
+          <span className="font-medium text-foreground">{inviterName}</span> te ha invitado a unirte a su espacio de
+          trabajo en NotiCRM como <span className="font-medium text-foreground">{ROLE_LABELS[invite.role] ?? "miembro"}</span>.
         </p>
       </div>
 
-      <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-center text-[13px] text-muted-foreground">
-        Invitación para <span className="font-medium text-foreground">{invite.email}</span>
-      </div>
+      <dl className="divide-y divide-border rounded-lg border border-border bg-muted/30 text-[13px]">
+        <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+          <dt className="shrink-0 text-muted-foreground">Espacio de trabajo</dt>
+          <dd className="min-w-0 truncate font-medium">{invite.tenant.name}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+          <dt className="shrink-0 text-muted-foreground">Invitación para</dt>
+          <dd className="min-w-0 truncate font-medium">{invite.email}</dd>
+        </div>
+      </dl>
 
       {sessionUser && isRecipient && <AcceptInviteButton token={invite.token} />}
 
