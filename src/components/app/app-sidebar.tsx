@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   BarChart2,
@@ -149,10 +149,12 @@ function SidebarBody(p: SidebarProps) {
         )}
       </nav>
 
-      <div className="px-2 pb-1 space-y-[1px]">
-        {p.access.admin && <SidebarNavItem icon={<Blocks size={15} />} label="Marketplace" href={`/${t}/marketplace`} />}
-        <SidebarNavItem icon={<Settings size={15} />} label="Ajustes" href={`/${t}/settings`} />
-      </div>
+      {/* Settings live in the user menu below; only the marketplace gets a shortcut here. */}
+      {p.access.admin && (
+        <div className="px-2 pb-1">
+          <SidebarNavItem icon={<Blocks size={15} />} label="Marketplace" href={`/${t}/marketplace`} />
+        </div>
+      )}
       <div className="border-t border-border/60 p-2">
         <UserProfileDropdown userName={p.user.name} userEmail={p.user.email} initials={p.user.initials} image={p.user.image} tenantSlug={t} />
       </div>
@@ -163,7 +165,12 @@ function SidebarBody(p: SidebarProps) {
 export function AppSidebar(p: SidebarProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  useEffect(() => setMobileOpen(false), [pathname]);
+  // Close the mobile drawer on navigation (state adjusted during render, not in an effect).
+  const [lastPath, setLastPath] = useState(pathname);
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
+    setMobileOpen(false);
+  }
 
   return (
     <>

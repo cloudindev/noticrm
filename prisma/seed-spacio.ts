@@ -30,7 +30,7 @@ const COMPANIES = [
     desc: "Casa italiana de mobiliario de alta gama con tradición ebanista: maderas nobles, tapicería artesanal y colecciones completas para residencial y hospitality." },
   { key: "ceccotti", name: "Ceccotti Collezioni", domain: "ceccotticollezioni.it", city: "Cascina", year: 1956, employees: "11-50", status: "ACTIVE",
     desc: "Taller toscano de mobiliario en madera maciza de factura artesanal, con piezas de autor y ediciones limitadas." },
-  { key: "classicon", name: "ClassiCon", domain: "classicon.com", logoDomain: "classicon.de", city: "Múnich", country: "Alemania", year: 1990, employees: "11-50", status: "ACTIVE",
+  { key: "classicon", name: "ClassiCon", domain: "classicon.com", city: "Múnich", country: "Alemania", year: 1990, employees: "11-50", status: "ACTIVE",
     desc: "Editora alemana de mobiliario y objetos de diseño, con reediciones de clásicos modernos (Eileen Gray) y piezas de diseñadores contemporáneos." },
   { key: "fontanaarte", name: "FontanaArte", domain: "fontanaarte.com", city: "Milán", year: 1932, employees: "51-200", status: "PARTNER",
     desc: "Marca italiana histórica de iluminación y vidrio de diseño, nacida del encuentro entre Luigi Fontana y Gio Ponti." },
@@ -181,7 +181,7 @@ async function main() {
         tenantId,
         name: c.name,
         website: `https://${c.domain}`,
-        logoUrl: c.key === "ilti" ? null : logo(("logoDomain" in c && c.logoDomain) || c.domain),
+        logoUrl: c.key === "ilti" || c.key === "classicon" ? null : logo(c.domain), // no usable favicon for these two
         sector: c.key === "fontanaarte" || c.key === "ilti" ? "Iluminación" : c.key === "salvatori" ? "Piedra natural" : "Mobiliario de diseño",
         addressCountry: c.country ?? "Italia",
         addressCity: c.city,

@@ -1,7 +1,7 @@
 import React from "react";
 
 /** Contact address shown on the legal pages. Change it here if the mailbox changes. */
-export const LEGAL_EMAIL = "privacidad@noticrm.com";
+export const LEGAL_EMAIL = "hola@noticrm.com";
 
 export type LegalSection = { id: string; title: string; body: React.ReactNode };
 
