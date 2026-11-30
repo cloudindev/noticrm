@@ -103,6 +103,100 @@ const LEADS: { key: string; name: string; company: string; status: string; proba
   },
 ];
 
+// Fictional contacts (not real employees of these brands).
+const CONTACTS: { company: string; name: string; lastName: string; jobTitle: string; city: string; phone: string }[] = [
+  { company: "poltronafrau", name: "Giulia", lastName: "Ferretti", jobTitle: "Area Manager España y Portugal", city: "Madrid", phone: "+34 611 482 930" },
+  { company: "poltronafrau", name: "Marco", lastName: "Bellini", jobTitle: "Contract Project Manager", city: "Tolentino", phone: "+39 333 418 2207" },
+  { company: "zanotta", name: "Chiara", lastName: "Moretti", jobTitle: "Export Sales Manager", city: "Nova Milanese", phone: "+39 347 905 1186" },
+  { company: "giorgetti", name: "Luca", lastName: "Galli", jobTitle: "Responsable de Showrooms", city: "Meda", phone: "+39 335 762 4410" },
+  { company: "giorgetti", name: "Elena", lastName: "Rinaldi", jobTitle: "Customer Service", city: "Meda", phone: "+39 0362 75 2300" },
+  { company: "ceccotti", name: "Paolo", lastName: "Martini", jobTitle: "Director Comercial", city: "Cascina", phone: "+39 338 214 9075" },
+  { company: "classicon", name: "Anna", lastName: "Hoffmann", jobTitle: "Sales Manager Southern Europe", city: "Múnich", phone: "+49 151 2384 6610" },
+  { company: "fontanaarte", name: "Sara", lastName: "Colombo", jobTitle: "Key Account Manager", city: "Milán", phone: "+39 340 671 8823" },
+  { company: "fontanaarte", name: "Davide", lastName: "Ricci", jobTitle: "Lighting Designer", city: "Milán", phone: "+39 349 552 0391" },
+  { company: "salvatori", name: "Francesca", lastName: "Lombardi", jobTitle: "Architecture & Design Specialist", city: "Querceta", phone: "+39 0584 76 9333" },
+  { company: "ilti", name: "Matteo", lastName: "Conti", jobTitle: "Responsable de Exportación", city: "Turín", phone: "+39 331 908 4472" },
+];
+
+const DOMAINS: Record<string, string> = Object.fromEntries(COMPANIES.map((c) => [c.name, c.domain]));
+const keyOf: Record<string, string> = Object.fromEntries(COMPANIES.map((c) => [c.key, c.name]));
+const ascii = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+/** Adds contacts and a few tasks when the workspace has none yet. Safe to run repeatedly. */
+async function addContactsAndTasks(tenantId: string, userId: string) {
+  const companies = await prisma.company.findMany({ where: { tenantId }, select: { id: true, name: true } });
+  const companyIdByKey = Object.fromEntries(
+    Object.entries(keyOf).map(([key, name]) => [key, companies.find((c) => c.name === name)?.id]).filter(([, id]) => id)
+  ) as Record<string, string>;
+  const leads = await prisma.lead.findMany({ where: { tenantId }, select: { id: true, name: true, companyId: true } });
+  const leadFor = (key: string) => leads.find((l) => l.companyId === companyIdByKey[key]);
+  const act = (entityType: string, entityId: string, type: string, summary: string, createdAt: Date, data?: object) =>
+    prisma.activity.create({ data: { tenantId, entityType, entityId, type, summary, actorId: userId, createdAt, data } });
+
+  const personId: Record<string, string> = {};
+  if ((await prisma.person.count({ where: { tenantId } })) === 0) {
+    for (const [i, c] of CONTACTS.entries()) {
+      const cid = companyIdByKey[c.company];
+      if (!cid) continue;
+      const created = daysAgo(55 - i * 4);
+      const rec = await prisma.person.create({
+        data: {
+          tenantId,
+          companyId: cid,
+          name: c.name,
+          lastName: c.lastName,
+          jobTitle: c.jobTitle,
+          city: c.city,
+          phone: c.phone,
+          email: `${ascii(c.name)}.${ascii(c.lastName)}@${DOMAINS[keyOf[c.company]]}`,
+          ownerId: userId,
+          createdAt: created,
+        },
+      });
+      personId[`${c.company}:${c.name}`] = rec.id;
+      await act("PERSON", rec.id, "CREATED", "creó el contacto", created);
+      await act("COMPANY", cid, "LINKED", `añadió a ${c.name} ${c.lastName} como contacto`, created, { personId: rec.id });
+    }
+    // Main contact on each opportunity.
+    const showroom = leadFor("poltronafrau");
+    if (showroom) await prisma.lead.update({ where: { id: showroom.id }, data: { personId: personId["poltronafrau:Giulia"] } });
+    const corner = leadFor("fontanaarte");
+    if (corner) await prisma.lead.update({ where: { id: corner.id }, data: { personId: personId["fontanaarte:Sara"] } });
+    console.log(`+ ${Object.keys(personId).length} contactos`);
+  }
+
+  if ((await prisma.task.count({ where: { tenantId } })) === 0) {
+    const showroom = leadFor("poltronafrau");
+    const corner = leadFor("fontanaarte");
+    const tasks = [
+      { title: "Llamar a Giulia Ferretti para repasar la propuesta del showroom", description: "Confirmar fecha de inauguración y si aceptan el reparto de pagos 40/40/20.",
+        priority: "HIGH", dueDate: inDays(1), type: "LEAD", id: showroom?.id },
+      { title: "Enviar muestras de lacado mate para el corner de FontanaArte", description: "Tres acabados: blanco roto, gris piedra y negro. Incluir la ficha técnica.",
+        priority: "MEDIUM", dueDate: inDays(3), type: "LEAD", id: corner?.id },
+      { title: "Pedir el catálogo contract 2027 a Giorgetti", description: "Lo necesitamos para la propuesta de hotel que estamos preparando.",
+        priority: "LOW", dueDate: inDays(8), type: "COMPANY", id: companyIdByKey["giorgetti"] },
+    ];
+    for (const [i, t] of tasks.entries()) {
+      const created = daysAgo(3 - i);
+      const task = await prisma.task.create({
+        data: {
+          tenantId,
+          title: t.title,
+          description: t.description,
+          priority: t.priority,
+          dueDate: t.dueDate,
+          assigneeId: userId,
+          relatedEntityType: t.id ? t.type : null,
+          relatedEntityId: t.id ?? null,
+          createdAt: created,
+        },
+      });
+      if (t.id) await act(t.type, t.id, "TASK_CREATED", `creó la tarea «${t.title}»`, created, { taskId: task.id });
+    }
+    console.log(`+ ${tasks.length} tareas`);
+  }
+}
+
 async function main() {
   // ---------------------------------------------------------------- User & workspace
   let user = await prisma.user.findUnique({ where: { email: EMAIL } });
@@ -133,7 +227,8 @@ async function main() {
 
   const existing = await prisma.company.count({ where: { tenantId: tenant.id } });
   if (existing > 0 && !RESET) {
-    console.log(`spacio-soluciones ya tiene ${existing} empresas. Usa --reset para regenerar los datos.`);
+    console.log(`spacio-soluciones ya tiene ${existing} empresas (usa --reset para regenerarlo todo).`);
+    await addContactsAndTasks(tenant.id, user.id);
     return;
   }
   if (RESET) {
@@ -279,6 +374,7 @@ async function main() {
     await act("COMPANY", company.id, "INVOICE", `creó ${label}`, issueDate, { invoiceId: quote.id });
   }
 
+  await addContactsAndTasks(tenantId, user.id);
   console.log(`Spacio Soluciones listo: ${COMPANIES.length} empresas, ${LEADS.length} oportunidades, ${LEADS.length} presupuestos.`);
   console.log(`Acceso: ${EMAIL} — workspace /${SLUG}`);
 }
