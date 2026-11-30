@@ -3,13 +3,13 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles } from "lucide-react";
+import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type NavLink = { href: string; label: string; icon: React.ElementType; keywords: string };
 
-export function SettingsSidebar({ tenantSlug }: { tenantSlug: string }) {
+export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: string; isAdmin?: boolean }) {
   const pathname = usePathname();
   const [searchQuery, setSearchQuery] = React.useState("");
   const base = `/${tenantSlug}/settings`;
@@ -31,6 +31,17 @@ export function SettingsSidebar({ tenantSlug }: { tenantSlug: string }) {
         { href: `${base}/billing`, label: "Suscripción", icon: CreditCard, keywords: "suscripción plan planes precio prueba pago tarjeta stripe usuarios asientos facturas cancelar activar upgrade" },
       ],
     },
+    ...(isAdmin
+      ? [
+          {
+            title: "Módulos",
+            links: [
+              { href: `${base}/modules`, label: "Módulos instalados", icon: Blocks, keywords: "módulos marketplace instalar facturación firma" },
+              { href: `${base}/modules/docufirma`, label: "Firma electrónica", icon: PenLine, keywords: "firma electrónica docufirma firmar presupuestos sms plan pro packs" },
+            ],
+          },
+        ]
+      : []),
   ];
 
   const q = searchQuery.trim().toLowerCase();

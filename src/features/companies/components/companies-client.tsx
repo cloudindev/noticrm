@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, Calendar, Globe, Hash, MapPin, Text, User, Users, Target, Euro, Tag, Factory } from "lucide-react";
 import { RecordTable, type Column } from "@/features/records/components/record-table";
@@ -31,17 +31,17 @@ export type CompanyRow = {
 
 export function CompanyLogo({ name, logoUrl, size = 20 }: { name: string; logoUrl: string | null; size?: number }) {
   const [broken, setBroken] = useState(false);
-  const ref = useRef<HTMLImageElement>(null);
-  // The image may fail before hydration (onError never fires then): check once mounted.
-  useEffect(() => {
-    const img = ref.current;
+  // The image may fail before hydration (onError never fires then): check when the node attaches.
+  // Keyed by logoUrl below so a new URL re-attaches the node and is checked again.
+  const checkLoaded = useCallback((img: HTMLImageElement | null) => {
     if (img && img.complete && img.naturalWidth === 0) setBroken(true);
-  }, [logoUrl]);
+  }, []);
   if (logoUrl && !broken)
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        ref={ref}
+        key={logoUrl}
+        ref={checkLoaded}
         src={logoUrl}
         alt=""
         width={size}

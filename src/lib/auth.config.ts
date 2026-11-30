@@ -1,6 +1,13 @@
 import type { NextAuthConfig } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 
+// Type-only augmentation (edge-safe): the workspace slug travels User → JWT → session.user.
+declare module "next-auth" {
+  interface User {
+    tenantSlug?: string | null;
+  }
+}
+
 export const authConfig = {
   secret: process.env.AUTH_SECRET || "noticrm-fallback-secret-for-production-12345",
   session: { strategy: "jwt" },
@@ -24,7 +31,7 @@ export const authConfig = {
     async jwt({ token, user, trigger, session }) {
       if (user) {
         token.id = user.id;
-        token.tenantSlug = (user as any).tenantSlug;
+        token.tenantSlug = user.tenantSlug;
         token.email = user.email;
         token.name = user.name;
       }
@@ -41,7 +48,7 @@ export const authConfig = {
         session.user.id = token.id as string;
         session.user.name = token.name as string;
         session.user.email = token.email as string;
-        (session.user as any).tenantSlug = token.tenantSlug as string;
+        session.user.tenantSlug = token.tenantSlug as string;
       }
       return session;
     },

@@ -1,10 +1,13 @@
 import React from "react";
 import { isAdmin, requirePageContext } from "@/lib/tenant";
 import { isBillingInstalled } from "@/features/invoicing/server";
+import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
+import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
 import { MarketplaceClient } from "./marketplace-client";
 
 export default async function MarketplacePage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
   const ctx = await requirePageContext(tenantSlug);
-  return <MarketplaceClient tenantSlug={tenantSlug} billingInstalled={isBillingInstalled(ctx.tenant)} isAdmin={isAdmin(ctx.membership)} />;
+  const esign = { configured: isDocuFirmaConfigured(), enabled: isDocuFirmaActive(await getDocuFirmaRow(ctx.tenant.id)) };
+  return <MarketplaceClient tenantSlug={tenantSlug} billingInstalled={isBillingInstalled(ctx.tenant)} isAdmin={isAdmin(ctx.membership)} esign={esign} />;
 }

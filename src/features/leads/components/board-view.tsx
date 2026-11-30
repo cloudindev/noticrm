@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
 import { Calendar, MessageSquare, User } from "lucide-react";
@@ -11,6 +11,8 @@ import { compactMoney, formatMoney } from "@/lib/crm-client";
 import { LEAD_STAGES } from "../constants";
 import type { LeadRow } from "./leads-client";
 
+const noopSubscribe = () => () => {};
+
 interface BoardViewProps {
   leads: LeadRow[];
   onDragEnd: (result: DropResult) => void;
@@ -19,8 +21,7 @@ interface BoardViewProps {
 
 export function BoardView({ leads, onDragEnd, tenantSlug }: BoardViewProps) {
   // @hello-pangea/dnd must only render on the client.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
   if (!mounted) return null;
 
   return (

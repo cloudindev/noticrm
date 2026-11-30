@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
@@ -28,7 +28,12 @@ export function RecordNotes({ tenantSlug, entityType, entityId, recordName, note
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
 
-  useEffect(() => setNotes(initial), [initial]);
+  // Resync the optimistic list when the server sends new notes (adjust state during render).
+  const [syncedNotes, setSyncedNotes] = useState(initial);
+  if (initial !== syncedNotes) {
+    setSyncedNotes(initial);
+    setNotes(initial);
+  }
 
   const add = async () => {
     if (!draft.trim()) return;

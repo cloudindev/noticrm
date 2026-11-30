@@ -52,7 +52,7 @@ export default function RequestModulePage() {
         </Link>
         <h1 className="text-3xl font-bold tracking-tight">Request a Module</h1>
         <p className="mt-1 text-muted-foreground">
-          Let us know what specific integration or sector module you are missing, and we'll evaluate adding it to the CRM.
+          Let us know what specific integration or sector module you are missing, and we&apos;ll evaluate adding it to the CRM.
         </p>
       </div>
 

@@ -224,6 +224,8 @@ export function OnboardingWizard({ initialStep = 1, initialName = "", cancelHref
                       className="w-20 h-20 rounded-full border-2 border-dashed border-zinc-200 bg-zinc-50 flex items-center justify-center text-zinc-400 cursor-pointer overflow-hidden hover:bg-zinc-100 transition-colors"
                     >
                       {avatarFile ? (
+                        // Local blob: preview of the picked file; next/image can't optimise blob URLs.
+                        // eslint-disable-next-line @next/next/no-img-element
                         <img src={URL.createObjectURL(avatarFile)} alt="Vista previa del avatar" className="w-full h-full object-cover" />
                       ) : (
                         <span className="text-xs font-medium">Añadir foto</span>
@@ -276,6 +278,8 @@ export function OnboardingWizard({ initialStep = 1, initialName = "", cancelHref
                       className="w-16 h-16 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center justify-center text-zinc-400 cursor-pointer shadow-sm overflow-hidden hover:bg-zinc-100 transition-colors"
                     >
                       {logoFile ? (
+                        // Local blob: preview of the picked file; next/image can't optimise blob URLs.
+                        // eslint-disable-next-line @next/next/no-img-element
                         <img src={URL.createObjectURL(logoFile)} alt="Vista previa del logo" className="w-full h-full object-cover" />
                       ) : (
                         <span className="text-xl">+</span>

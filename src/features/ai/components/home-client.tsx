@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowUp, Loader2, MessageSquare, Plus, Sparkles, Trash2 } from "lucide-react";
@@ -36,6 +36,8 @@ const SUGGESTIONS = [
   "¿Con qué clientes debería hablar esta semana?",
 ];
 
+const noopSubscribe = () => () => {};
+
 function greeting() {
   const h = new Date().getHours();
   return h < 6 ? "Buenas noches" : h < 13 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches";
@@ -48,11 +50,16 @@ export function HomeClient(p: Props) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [tasks, setTasks] = useState(p.tasks);
-  const [hello, setHello] = useState("Hola");
+  // Resync the optimistic task list when the server sends a new one.
+  const [syncedTasks, setSyncedTasks] = useState(p.tasks);
+  if (p.tasks !== syncedTasks) {
+    setSyncedTasks(p.tasks);
+    setTasks(p.tasks);
+  }
+  // Time-of-day greeting only on the client (server time/timezone differs → hydration mismatch).
+  const hello = useSyncExternalStore(noopSubscribe, greeting, () => "Hola");
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setHello(greeting()), []);
-  useEffect(() => setTasks(p.tasks), [p.tasks]);
   useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages, busy]);
 
   const send = async (text: string) => {

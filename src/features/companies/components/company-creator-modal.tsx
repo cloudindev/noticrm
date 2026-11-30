@@ -6,8 +6,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { 
-  Building2, 
-  User as UserIcon, 
   MapPin, 
   FileText,
   Building,
@@ -33,6 +31,13 @@ import {
 import { createCompany } from '../actions';
 import { toast } from 'sonner';
 
+/** Clearbit autocomplete hit. */
+interface CompanySuggestion {
+  name: string;
+  domain?: string | null;
+  logo?: string | null;
+}
+
 interface CompanyCreatorModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -57,12 +62,16 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
   const [nameVal, setNameVal] = useState("");
   const [websiteVal, setWebsiteVal] = useState("");
   const [logoUrlVal, setLogoUrlVal] = useState("");
-  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  // Bumped on close to remount the <form>, which resets its uncontrolled inputs.
+  const [formKey, setFormKey] = useState(0);
 
-  useEffect(() => {
+  // Reset everything when the modal closes (adjust state during render, no effect).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) {
       setIsCompany(true);
       setUseSameAddress(true);
@@ -72,14 +81,20 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
       setSuggestions([]);
       setShowSuggestions(false);
       setIsSubmitting(false);
-      if (formRef.current) formRef.current.reset();
+      setFormKey((k) => k + 1);
     }
-  }, [open]);
+  }
+
+  // Hiding the dropdown also drops its stale hits.
+  const hideSuggestions = () => {
+    setShowSuggestions(false);
+    setSuggestions([]);
+  };
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-        setShowSuggestions(false);
+        hideSuggestions();
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -87,31 +102,29 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
   }, []);
 
   useEffect(() => {
-    if (!nameVal || !isCompany || !showSuggestions) {
-      setSuggestions([]);
-      return;
-    }
+    // Stale hits are cleared by the handlers that hide the dropdown / empty the name / switch type.
+    if (!nameVal || !isCompany || !showSuggestions) return;
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(`https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(nameVal)}`);
         if (res.ok) {
-          const data = await res.json();
+          const data: CompanySuggestion[] | null = await res.json();
           setSuggestions(data || []);
         }
-      } catch (e) {
+      } catch {
         setSuggestions([]);
       }
     }, 300);
     return () => clearTimeout(timer);
   }, [nameVal, isCompany, showSuggestions]);
 
-  const selectSuggestion = (s: any) => {
+  const selectSuggestion = (s: CompanySuggestion) => {
     setNameVal(s.name);
     if (s.domain) {
       setWebsiteVal(s.domain);
       setLogoUrlVal(`https://icon.horse/icon/${s.domain}`);
     }
-    setShowSuggestions(false);
+    hideSuggestions();
   };
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -160,7 +173,7 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
           </DialogTitle>
         </DialogHeader>
 
-        <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col max-h-[85vh]">
+        <form key={formKey} onSubmit={handleSubmit} className="flex flex-col max-h-[85vh]">
           <input type="hidden" name="logoUrl" value={logoUrlVal} />
           <div className="flex-1 overflow-y-auto p-8 space-y-10 scrollbar-hide">
             
@@ -179,7 +192,10 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                   role="button"
                   tabIndex={0}
                   className={`flex items-center justify-center px-5 py-2 text-sm font-semibold rounded-full cursor-pointer transition-all z-10 w-[180px] ${!isCompany ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => setIsCompany(false)}
+                  onClick={() => {
+                    setIsCompany(false);
+                    setSuggestions([]);
+                  }}
                 >
                   Persona Física
                 </div>
@@ -200,6 +216,7 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                     <div className="space-y-1.5 relative" ref={wrapperRef}>
                       <Label htmlFor="name">Nombre Comercial <span className="text-red-500">*</span></Label>
                       <Input 
+                        key="company-name"
                         id="name" 
                         name="name" 
                         placeholder="Acme" 
@@ -207,6 +224,7 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                         value={nameVal}
                         onChange={(e) => {
                           setNameVal(e.target.value);
+                          if (!e.target.value) setSuggestions([]);
                           setShowSuggestions(true);
                         }}
                         onFocus={() => setShowSuggestions(true)}
@@ -222,6 +240,8 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                             >
                               <div className="w-6 h-6 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border/40 shadow-sm">
                                 {s.domain ? (
+                                  // External favicon from a third-party autocomplete; next/image would need remotePatterns for arbitrary domains.
+                                  // eslint-disable-next-line @next/next/no-img-element
                                   <img src={`https://icon.horse/icon/${s.domain}`} alt={s.name} className="w-full h-full object-cover" />
                                 ) : <Building size={12} className="text-muted-foreground" />}
                               </div>
@@ -247,7 +267,7 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                   <>
                     <div className="space-y-1.5">
                       <Label htmlFor="firstName">Nombre <span className="text-red-500">*</span></Label>
-                      <Input id="firstName" name="firstName" placeholder="Juan" required />
+                      <Input key="individual-first-name" id="firstName" name="firstName" placeholder="Juan" required />
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="lastName">Primer Apellido</Label>

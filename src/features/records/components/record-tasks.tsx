@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash2, CheckSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,12 @@ interface Props {
 export function RecordTasks({ tenantSlug, entityType, entityId, recordName, tasks: initial, members, currentUserId }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [creating, setCreating] = useState(false);
-  useEffect(() => setTasks(initial), [initial]);
+  // Resync the optimistic list when the server sends new tasks (adjust state during render).
+  const [syncedTasks, setSyncedTasks] = useState(initial);
+  if (initial !== syncedTasks) {
+    setSyncedTasks(initial);
+    setTasks(initial);
+  }
 
   const toggle = async (t: TaskDTO) => {
     setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, completed: !t.completed } : x)));

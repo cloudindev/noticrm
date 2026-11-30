@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,27 +34,31 @@ interface LeadCreatorModalProps {
 
 export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, people, defaultCompanyId, defaultPersonId }: LeadCreatorModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
-  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(defaultCompanyId ?? null);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(defaultPersonId ?? null);
   const [companyComboboxOpen, setCompanyComboboxOpen] = useState(false);
   const [personComboboxOpen, setPersonComboboxOpen] = useState(false);
   const [date, setDate] = useState<Date | undefined>();
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
 
-  const formRef = useRef<HTMLFormElement>(null);
+  // Bumped on close to remount the <form>, which resets its uncontrolled inputs.
+  const [formKey, setFormKey] = useState(0);
 
-  useEffect(() => {
+  // Reset on close / apply defaults on open (adjust state during render, no effect).
+  const [synced, setSynced] = useState({ open, defaultCompanyId, defaultPersonId });
+  if (synced.open !== open || synced.defaultCompanyId !== defaultCompanyId || synced.defaultPersonId !== defaultPersonId) {
+    setSynced({ open, defaultCompanyId, defaultPersonId });
     if (!open) {
       setIsSubmitting(false);
       setSelectedCompanyId(defaultCompanyId ?? null);
       setSelectedPersonId(defaultPersonId ?? null);
       setDate(undefined);
-      if (formRef.current) formRef.current.reset();
+      setFormKey((k) => k + 1);
     } else {
       if (defaultCompanyId) setSelectedCompanyId(defaultCompanyId);
       if (defaultPersonId) setSelectedPersonId(defaultPersonId);
     }
-  }, [open, defaultCompanyId, defaultPersonId]);
+  }
 
   // Filter people based on selected company if applicable
   const availablePeople = selectedCompanyId 
@@ -95,7 +99,7 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
           </DialogTitle>
         </DialogHeader>
 
-        <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col max-h-[85vh]">
+        <form key={formKey} onSubmit={handleSubmit} className="flex flex-col max-h-[85vh]">
           <div className="flex-1 overflow-y-auto p-8 space-y-6 scrollbar-hide">
             
             <div className="space-y-1.5">
@@ -134,6 +138,8 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
                       <div className="flex items-center gap-2">
                         <div className="w-5 h-5 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border/40 shadow-sm">
                           {selectedCompany.logoUrl ? (
+                            // Arbitrary stored logo URL (uploaded or external favicon); next/image would need remotePatterns for every host.
+                            // eslint-disable-next-line @next/next/no-img-element
                             <img src={selectedCompany.logoUrl} alt={selectedCompany.name} className="w-full h-full object-cover" />
                           ) : (
                             <Building size={10} className="text-muted-foreground" />

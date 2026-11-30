@@ -61,7 +61,7 @@ export default function SubmitIntegrationPage() {
           <CardHeader>
             <CardTitle>Application Details</CardTitle>
             <CardDescription>
-              We'll review your app details to ensure it meets our security guidelines before publishing.
+              We&apos;ll review your app details to ensure it meets our security guidelines before publishing.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">

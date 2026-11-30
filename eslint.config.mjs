@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Legacy one-off CommonJS maintenance scripts (not part of the app).
+    "create-test-user.js",
+    "tmp/**",
   ]),
 ]);
 

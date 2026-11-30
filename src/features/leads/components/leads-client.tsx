@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -37,6 +37,10 @@ export type LeadRow = {
 
 type ViewMode = "board" | "table" | "timeline";
 
+const VIEW_KEY = "noticrm:leads-view";
+const noopSubscribe = () => () => {};
+const readSavedView = () => localStorage.getItem(VIEW_KEY) as ViewMode | null;
+
 interface Props {
   rows: LeadRow[];
   tenantSlug: string;
@@ -48,18 +52,22 @@ interface Props {
 export function LeadsClient({ rows: initial, tenantSlug, permissions, companies, people }: Props) {
   const router = useRouter();
   const [rows, setRows] = useState(initial);
-  const [view, setView] = useState<ViewMode>("board");
   const [creatorOpen, setCreatorOpen] = useState(false);
-  useEffect(() => setRows(initial), [initial]);
+  // Resync the optimistic rows when the server sends new ones.
+  const [syncedRows, setSyncedRows] = useState(initial);
+  if (initial !== syncedRows) {
+    setSyncedRows(initial);
+    setRows(initial);
+  }
 
-  // Persist the chosen view between visits.
-  useEffect(() => {
-    const saved = localStorage.getItem("noticrm:leads-view") as ViewMode | null;
-    if (saved) setView(saved);
-  }, []);
+  // Persist the chosen view between visits. The saved one is read only on the client
+  // (server snapshot null → "board", as before) and an explicit pick in this session wins.
+  const savedView = useSyncExternalStore(noopSubscribe, readSavedView, () => null);
+  const [pickedView, setPickedView] = useState<ViewMode | null>(null);
+  const view: ViewMode = pickedView ?? (savedView || "board");
   const changeView = (v: ViewMode) => {
-    setView(v);
-    localStorage.setItem("noticrm:leads-view", v);
+    setPickedView(v);
+    localStorage.setItem(VIEW_KEY, v);
   };
 
   const onDragEnd = async (result: DropResult) => {

@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
@@ -107,6 +107,11 @@ model Tenant {
   aiChats         AiChat[]
   billingSettings BillingSettings?
   invoices        Invoice[]
+
+  // DocuFirma e-signature module
+  docufirma         DocuFirmaAccount?
+  signatureRequests SignatureRequest[]
+  storedFiles       StoredFile[]
 
   // Billing & Subscriptions
   stripeCustomerId       String?   @unique
@@ -600,6 +605,8 @@ model Invoice {
   lines       InvoiceLine[]
   payments    InvoicePayment[]
 
+  signatureRequests SignatureRequest[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -637,4 +644,112 @@ model InvoicePayment {
   createdAt DateTime @default(now())
 
   @@index([invoiceId])
+}
+
+// ------------------------------ DocuFirma (e-signature) module ------------------------------
+
+// One DocuFirma sub-account per tenant (NotiCRM is the DocuFirma partner). external_id = Tenant.id.
+// The plan/balance columns are a cache refreshed by account.updated webhooks or GET /accounts/{id}.
+model DocuFirmaAccount {
+  id                 String    @id @default(cuid())
+  tenantId           String    @unique
+  docufirmaAccountId String?   @unique
+  enabled            Boolean   @default(false)
+  enabledAt          DateTime?
+  email              String? // contact email the DocuFirma account was created with
+
+  planActive            Boolean   @default(false)
+  planName              String?
+  planStatus            String?
+  planPeriodEnd         DateTime?
+  planCancelAtPeriodEnd Boolean   @default(false)
+  signaturesAvailable   Int?
+  signaturesReserved    Int?
+  smsAvailable          Int?
+  autoRecharge          Json?
+  syncedAt              DateTime?
+
+  // What to do with the quote when the signature finishes
+  autoAcceptOnSigned   Boolean @default(true)
+  autoRejectOnDeclined Boolean @default(true)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// A DocuFirma envelope sent from NotiCRM, linked to a quote (or another billing document).
+model SignatureRequest {
+  id                 String  @id @default(cuid())
+  tenantId           String
+  invoiceId          String?
+  documentType       String  @default("QUOTE") // QUOTE, INVOICE
+  docufirmaAccountId String
+  envelopeId         String  @unique
+  // draft, sent, viewed, completed, declined, expired, canceled
+  status             String  @default("sent")
+  title              String
+  verificationCode   String?
+  signers            Json? // snapshot of DocuFirma signers (id, name, email, status, dates)
+
+  sentAt      DateTime?
+  expiresAt   DateTime?
+  completedAt DateTime?
+  declinedAt  DateTime?
+  expiredAt   DateTime?
+  canceledAt  DateTime?
+  lastEventAt DateTime?
+
+  // Signed PDF + evidence report, copied into NotiCRM storage when completed
+  signedFileId   String?
+  evidenceFileId String?
+  filesStoredAt  DateTime?
+  filesAttemptAt DateTime?
+  filesError     String?
+
+  createdById String?
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, invoiceId])
+}
+
+// Processed DocuFirma webhook events (DocuFirma retries: idempotency by event id).
+model DocuFirmaWebhookEvent {
+  id          String    @id // DocuFirma event id (evt_…)
+  type        String
+  accountId   String?
+  tenantId    String?
+  outcome     String? // processed, ignored, duplicate…
+  error       String?
+  processedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Files NotiCRM keeps itself (signed PDFs, evidence reports). Stored in S3 when reachable,
+// otherwise in Postgres (`data`). Served only through an authenticated route that checks membership.
+model StoredFile {
+  id          String  @id @default(cuid())
+  tenantId    String
+  backend     String // s3, db
+  key         String // S3 object key (also informative for db rows)
+  filename    String
+  contentType String
+  size        Int
+  sha256      String?
+  data        Bytes?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
 }

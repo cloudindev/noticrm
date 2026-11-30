@@ -43,9 +43,12 @@ export function CommandPaletteProvider({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => {
+  // Clear the query whenever the palette closes (adjust state during render, no effect).
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (!isOpen) setQuery("");
-  }, [isOpen]);
+  }
 
   const go = useCallback(
     (href: string) => {

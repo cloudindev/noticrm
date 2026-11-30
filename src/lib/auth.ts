@@ -1,6 +1,5 @@
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { authConfig } from "./auth.config";
@@ -37,7 +36,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             name: user.name,
             // Attach tenantSlug to the JWT so it's globally available
             tenantSlug: user.memberships[0]?.tenant?.slug || null,
-          } as any;
+          };
         }
 
         return null;

@@ -103,10 +103,13 @@ const MODULES: Mod[] = [
   },
   {
     id: "esign",
-    title: "Firma Electrónica",
-    description: "Solicita firmas legalmente vinculantes por email o SMS directamente desde los registros.",
+    title: "Firma electrónica",
+    description:
+      "Envía presupuestos a firmar con DocuFirma: firma electrónica avanzada con sello de tiempo cualificado, por email o en persona, y el PDF firmado se guarda en el presupuesto.",
     category: "Productividad",
     icon: <PenTool size={24} className="text-cyan-600" />,
+    available: true,
+    features: ["5 firmas de bienvenida", "Verificación opcional por SMS", "Informe de evidencias"],
   },
   {
     id: "meta-leads",
@@ -124,13 +127,25 @@ const MODULES: Mod[] = [
   },
 ];
 
-export function MarketplaceClient({ tenantSlug, billingInstalled, isAdmin }: { tenantSlug: string; billingInstalled: boolean; isAdmin: boolean }) {
+export function MarketplaceClient({
+  tenantSlug,
+  billingInstalled,
+  isAdmin,
+  esign,
+}: {
+  tenantSlug: string;
+  billingInstalled: boolean;
+  isAdmin: boolean;
+  /** DocuFirma: configured on the server (partner key) and enabled for this workspace. */
+  esign: { configured: boolean; enabled: boolean };
+}) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeCategory, setActiveCategory] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
 
-  const installed = (m: Mod) => m.id === "billing" && billingInstalled;
+  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled);
+  const esignSettings = `/${tenantSlug}/settings/modules/docufirma`;
 
   const toggle = async (m: Mod) => {
     if (m.id !== "billing") return;
@@ -213,6 +228,10 @@ export function MarketplaceClient({ tenantSlug, billingInstalled, isAdmin }: { t
                     <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-xs text-emerald-700">
                       <Check size={12} className="mr-0.5" /> Instalado
                     </Badge>
+                  ) : mod.id === "esign" && !esign.configured ? (
+                    <Badge variant="outline" className="border-border/60 text-xs text-muted-foreground">
+                      No configurado
+                    </Badge>
                   ) : mod.badge ? (
                     <Badge variant="outline" className="border-[#2f6bff]/30 bg-[#2f6bff]/10 text-xs text-[#2f6bff]">
                       {mod.badge}
@@ -242,6 +261,24 @@ export function MarketplaceClient({ tenantSlug, billingInstalled, isAdmin }: { t
                     <Button variant="outline" size="sm" disabled>
                       Próximamente
                     </Button>
+                  ) : mod.id === "esign" ? (
+                    !esign.configured ? (
+                      <Button variant="outline" size="sm" disabled>
+                        No disponible
+                      </Button>
+                    ) : isAdmin ? (
+                      <Link
+                        href={esignSettings}
+                        className={cn(
+                          "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[0.8rem] font-medium",
+                          isInstalled ? "border border-border/60 hover:bg-muted" : "bg-[#2f6bff] text-white hover:bg-[#1a55e8]"
+                        )}
+                      >
+                        {isInstalled ? "Gestionar" : "Activar"} <ArrowRight size={13} />
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">{isInstalled ? "Disponible en los presupuestos" : "Solo administradores pueden activarlo"}</span>
+                    )
                   ) : isInstalled ? (
                     <div className="flex items-center gap-2">
                       {isAdmin && (

@@ -1,0 +1,71 @@
+import React from "react";
+import Link from "next/link";
+import { ArrowRight, Blocks, PenLine, Receipt } from "lucide-react";
+import { isAdmin, requirePageContext } from "@/lib/tenant";
+import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
+import { SettingsPage } from "@/features/settings/components/settings-page";
+import { isBillingInstalled } from "@/features/invoicing/server";
+import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
+import { DF } from "@/features/docufirma/messages";
+
+export const metadata = { title: "Módulos | Ajustes | NotiCRM" };
+
+export default async function ModulesSettingsPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
+  const { tenantSlug } = await params;
+  const ctx = await requirePageContext(tenantSlug);
+  if (!isAdmin(ctx.membership)) {
+    return (
+      <SettingsPage icon={<Blocks size={16} />} title="Módulos">
+        <p className="text-[13px] text-muted-foreground">{DF.adminOnly}</p>
+      </SettingsPage>
+    );
+  }
+  const configured = isDocuFirmaConfigured();
+  const esignOn = isDocuFirmaActive(await getDocuFirmaRow(ctx.tenant.id));
+  const billingOn = isBillingInstalled(ctx.tenant);
+
+  const rows = [
+    {
+      icon: <Receipt size={18} className="text-[#2f6bff]" />,
+      title: "Facturación",
+      description: "Facturas, presupuestos y cobros.",
+      status: billingOn ? "Instalado" : "No instalado",
+      on: billingOn,
+      href: billingOn ? `/${tenantSlug}/billing/settings` : `/${tenantSlug}/marketplace`,
+    },
+    {
+      icon: <PenLine size={18} className="text-cyan-600" />,
+      title: `${DF.moduleName} · ${DF.provider}`,
+      description: DF.tagline,
+      status: !configured ? DF.notConfigured : esignOn ? "Activo" : "Inactivo",
+      on: esignOn,
+      href: `/${tenantSlug}/settings/modules/docufirma`,
+    },
+  ];
+
+  return (
+    <SettingsPage icon={<Blocks size={16} />} title="Módulos" description="Módulos opcionales de este espacio de trabajo. Instala más desde el Marketplace.">
+      <div className="divide-y divide-border/50 rounded-xl border border-border/60">
+        {rows.map((r) => (
+          <Link key={r.title} href={r.href} className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/30">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background">{r.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold">{r.title}</span>
+              <span className="block truncate text-[12px] text-muted-foreground">{r.description}</span>
+            </span>
+            <span
+              className={
+                r.on
+                  ? "rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                  : "rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+              }
+            >
+              {r.status}
+            </span>
+            <ArrowRight size={14} className="text-muted-foreground" />
+          </Link>
+        ))}
+      </div>
+    </SettingsPage>
+  );
+}

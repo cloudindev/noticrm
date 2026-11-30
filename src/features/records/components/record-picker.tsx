@@ -11,10 +11,20 @@ export function useRecordSearch(tenantSlug: string, query: string, types: Entity
   const [results, setResults] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
   const typesKey = types?.join(",") ?? "";
+  // Flag loading as soon as a new search is due (same trigger as the effect below), during render.
+  const [requested, setRequested] = useState({ tenantSlug, query, typesKey, enabled: false });
+  if (
+    requested.tenantSlug !== tenantSlug ||
+    requested.query !== query ||
+    requested.typesKey !== typesKey ||
+    requested.enabled !== enabled
+  ) {
+    setRequested({ tenantSlug, query, typesKey, enabled });
+    if (enabled) setLoading(true);
+  }
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    setLoading(true);
     const handle = setTimeout(async () => {
       const hits = await globalSearch(tenantSlug, query, typesKey ? (typesKey.split(",") as EntityType[]) : undefined);
       if (!cancelled) {

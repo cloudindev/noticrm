@@ -7,6 +7,8 @@ import { EMAIL_RE, assertEntityInTenant, logActivity, revalidateTenant } from "@
 import { sendOrLogEmail } from "@/features/emails/actions";
 import { IRPF_RATES, VAT_RATES, computeTotals, money, round2, type DocKind } from "./calc";
 import type { DocInput, LineInput } from "./types";
+import { ACTIVE_SIGNATURE_STATUSES } from "@/features/docufirma/types";
+import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
 import {
   BILLING_MODULE,
   getBillingSettings,
@@ -136,6 +138,14 @@ async function logDocActivity(ctx: TenantContext, doc: { id: string; companyId: 
   }
 }
 
+/** A quote out for e-signature (DocuFirma) is frozen until the request is cancelled or finished. */
+async function hasActiveSignature(tenantId: string, invoiceId: string) {
+  // Without DocuFirma credentials the request can be neither tracked nor cancelled: do not lock the quote forever.
+  if (!isDocuFirmaConfigured()) return false;
+  const r = await prisma.signatureRequest.findFirst({ where: { tenantId, invoiceId, status: { in: ACTIVE_SIGNATURE_STATUSES } }, select: { id: true } });
+  return !!r;
+}
+
 const ref = (d: { kind: string; fullNumber: string | null }) =>
   `${d.kind === "QUOTE" ? "el presupuesto" : "la factura"} ${d.fullNumber ?? "(borrador)"}`;
 
@@ -192,6 +202,8 @@ export async function updateDocument(tenantSlug: string, id: string, input: DocI
     const editable = doc.kind === "INVOICE" ? doc.status === "DRAFT" : ["DRAFT", "SENT", "REJECTED"].includes(doc.status);
     if (!editable)
       return { error: doc.kind === "INVOICE" ? "Una factura emitida no se puede modificar. Emite una rectificativa." : "Este presupuesto ya no se puede modificar" };
+    if (doc.kind === "QUOTE" && (await hasActiveSignature(ctx.tenant.id, id)))
+      return { error: "El presupuesto está pendiente de firma: cancela la solicitud de firma para modificarlo." };
     const { data, lines } = await parseDocInput(ctx, doc.kind as DocKind, input);
     if (doc.type === "RECTIFYING") {
       // A rectification always targets the same recipient/records as the original.
@@ -217,6 +229,8 @@ export async function deleteDocument(tenantSlug: string, id: string) {
     if (doc.kind === "INVOICE" && doc.status !== "DRAFT")
       return { error: "Las facturas emitidas no se pueden eliminar. Para anularla, emite una factura rectificativa." };
     if (doc.kind === "QUOTE" && doc.status === "INVOICED") return { error: "Este presupuesto ya está facturado y no se puede eliminar" };
+    if (doc.kind === "QUOTE" && (await hasActiveSignature(ctx.tenant.id, id)))
+      return { error: "El presupuesto está pendiente de firma: cancela la solicitud de firma antes de eliminarlo." };
     await prisma.invoice.delete({ where: { id } });
     await logDocActivity(ctx, doc, `eliminó ${ref(doc)}`);
     revalidateTenant(tenantSlug);

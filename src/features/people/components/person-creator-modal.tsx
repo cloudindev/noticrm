@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,20 +37,24 @@ export function PersonCreatorModal({
   defaultCompanyId,
 }: PersonCreatorModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(defaultCompanyId ?? null);
   const [companyComboboxOpen, setCompanyComboboxOpen] = useState(false);
 
-  const formRef = useRef<HTMLFormElement>(null);
+  // Bumped on close to remount the <form>, which resets its uncontrolled inputs.
+  const [formKey, setFormKey] = useState(0);
 
-  useEffect(() => {
+  // Reset on close / apply the default company on open (adjust state during render, no effect).
+  const [synced, setSynced] = useState({ open, defaultCompanyId });
+  if (synced.open !== open || synced.defaultCompanyId !== defaultCompanyId) {
+    setSynced({ open, defaultCompanyId });
     if (!open) {
       setIsSubmitting(false);
       setSelectedCompanyId(defaultCompanyId ?? null);
-      if (formRef.current) formRef.current.reset();
+      setFormKey((k) => k + 1);
     } else if (defaultCompanyId) {
       setSelectedCompanyId(defaultCompanyId);
     }
-  }, [open, defaultCompanyId]);
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -92,7 +96,7 @@ export function PersonCreatorModal({
           </DialogTitle>
         </DialogHeader>
 
-        <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col max-h-[85vh]">
+        <form key={formKey} onSubmit={handleSubmit} className="flex flex-col max-h-[85vh]">
           <div className="flex-1 overflow-y-auto p-8 space-y-6 scrollbar-hide">
             
             {/* Person Basic Info */}
@@ -147,6 +151,8 @@ export function PersonCreatorModal({
                     <div className="flex items-center gap-2">
                       <div className="w-5 h-5 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border/40 shadow-sm">
                         {selectedCompany.logoUrl ? (
+                          // Arbitrary stored logo URL (uploaded or external favicon); next/image would need remotePatterns for every host.
+                          // eslint-disable-next-line @next/next/no-img-element
                           <img src={selectedCompany.logoUrl} alt={selectedCompany.name} className="w-full h-full object-cover" />
                         ) : (
                           <Building size={10} className="text-muted-foreground" />
@@ -185,6 +191,8 @@ export function PersonCreatorModal({
                             <div className="flex items-center gap-2">
                               <div className="w-5 h-5 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border/40 shadow-sm">
                                 {company.logoUrl ? (
+                                  // Arbitrary stored logo URL (uploaded or external favicon); next/image would need remotePatterns for every host.
+                                  // eslint-disable-next-line @next/next/no-img-element
                                   <img src={company.logoUrl} alt={company.name} className="w-full h-full object-cover" />
                                 ) : (
                                   <Building size={10} className="text-muted-foreground" />

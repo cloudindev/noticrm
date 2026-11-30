@@ -59,7 +59,12 @@ export function RecordAttributes(props: Props) {
 function useFieldSaver({ tenantSlug, entityType, recordId, values, onChange }: Props, field: string) {
   const [value, setValue] = useState<unknown>(values[field] ?? null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setValue(values[field] ?? null), [values, field]);
+  // Resync from the server values whenever they (or the field) change (adjust state during render).
+  const [synced, setSynced] = useState({ values, field });
+  if (synced.values !== values || synced.field !== field) {
+    setSynced({ values, field });
+    setValue(values[field] ?? null);
+  }
 
   const save = async (next: unknown) => {
     const prev = value;
@@ -320,7 +325,12 @@ function RelationValue(props: Props & { def: FieldDef }) {
   const { value, save } = useFieldSaver(props, def.key);
   const type: EntityType = def.type === "company" ? "COMPANY" : "PERSON";
   const [names, setNames] = useState<RelationNames>(relationNames ?? {});
-  useEffect(() => setNames((n) => ({ ...n, ...(relationNames ?? {}) })), [relationNames]);
+  // Merge newly provided names into the local cache (adjust state during render).
+  const [syncedNames, setSyncedNames] = useState(relationNames);
+  if (relationNames !== syncedNames) {
+    setSyncedNames(relationNames);
+    setNames((n) => ({ ...n, ...(relationNames ?? {}) }));
+  }
   const id = (value as string) ?? null;
   const name = id ? names[id] : null;
 

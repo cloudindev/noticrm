@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { toast } from "sonner";
 import { Mail, Send, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,14 +29,18 @@ export function EmailComposer({ open, onOpenChange, tenantSlug, defaultTo, perso
   const [direction, setDirection] = useState<"OUTBOUND" | "INBOUND">("OUTBOUND");
   const [busy, setBusy] = useState<null | "send" | "log">(null);
 
-  useEffect(() => {
+  // Start from a blank draft whenever the composer opens (or its recipient changes while open).
+  // Adjusts state during render instead of in an effect.
+  const [synced, setSynced] = useState({ open, defaultTo });
+  if (synced.open !== open || synced.defaultTo !== defaultTo) {
+    setSynced({ open, defaultTo });
     if (open) {
       setTo(defaultTo ?? "");
       setSubject("");
       setBody("");
       setDirection("OUTBOUND");
     }
-  }, [open, defaultTo]);
+  }
 
   const submit = async (mode: "send" | "log") => {
     setBusy(mode);

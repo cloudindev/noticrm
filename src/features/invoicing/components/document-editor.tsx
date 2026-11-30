@@ -15,6 +15,7 @@ import {
   FileText,
   Mail,
   MoreHorizontal,
+  PenLine,
   Plus,
   Receipt,
   Search,
@@ -47,6 +48,11 @@ import {
 } from "../actions";
 import { Card, Field, StatusBadge, inputCls, numStr, parseNum, primaryBtn, selectCls, textareaCls } from "./ui";
 import { CoverPreview } from "./cover-preview";
+import { DF } from "@/features/docufirma/messages";
+import { isActiveSignature, type QuoteSignatureState } from "@/features/docufirma/types";
+import { SendToSignDialog } from "@/features/docufirma/components/send-to-sign-dialog";
+import { SignaturePanel } from "@/features/docufirma/components/signature-panel";
+import { SignatureBadge } from "@/features/docufirma/components/signature-badge";
 
 type LineDraft = { key: string; description: string; quantity: string; unitPrice: string; discountPct: string; vatRate: number };
 
@@ -60,6 +66,8 @@ interface Props {
   leads: LeadOption[];
   settings: EditorSettings;
   permissions: Permissions;
+  /** DocuFirma e-signature state (null when the module is not active for the workspace). */
+  esign?: QuoteSignatureState | null;
 }
 
 let keySeq = 0;
@@ -94,8 +102,12 @@ export function DocumentEditor(p: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [rectOpen, setRectOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
 
-  const statusEditable = !doc || (isQuote ? ["DRAFT", "SENT", "REJECTED"].includes(doc.status) : doc.status === "DRAFT");
+  const esign = p.esign ?? null;
+  // A quote out for signature is frozen: the signed PDF must match the stored quote.
+  const signatureActive = !!esign?.enabled && !!esign.current && isActiveSignature(esign.current.status);
+  const statusEditable = !doc || (isQuote ? ["DRAFT", "SENT", "REJECTED"].includes(doc.status) && !signatureActive : doc.status === "DRAFT");
   const editable = statusEditable && (doc ? p.permissions.canEdit : p.permissions.canCreate);
 
   // Warn before leaving with unsaved changes.
@@ -204,6 +216,11 @@ export function DocumentEditor(p: Props) {
     if (!w) router.push(`${base}/${id}/print`);
   };
 
+  const openSign = () => {
+    if (editable && dirty) return toast.error(DF.pendingChangesFirst);
+    setSignOpen(true);
+  };
+
   const remove = async () => {
     if (!doc || !confirm(`¿Eliminar este ${isQuote ? "presupuesto" : "borrador"}? Esta acción no se puede deshacer.`)) return;
     const res = await deleteDocument(p.tenantSlug, doc.id);
@@ -264,12 +281,18 @@ export function DocumentEditor(p: Props) {
           <span className="text-muted-foreground/40">/</span>
           <span className="truncate text-sm font-medium">{title}</span>
           {doc && <StatusBadge doc={doc} />}
+          {esign?.current && <SignatureBadge display={esign.current.display} />}
           {editable && dirty && doc && <span className="text-[11px] text-amber-600">Cambios sin guardar</span>}
         </div>
         <div className="flex items-center gap-2">
           {doc && (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={openPdf} disabled={!!busy}>
               <FileDown size={14} /> PDF
+            </Button>
+          )}
+          {isQuote && doc && esign?.enabled && esign.canSend && !signatureActive && esign.current?.status !== "completed" && doc.status !== "INVOICED" && (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={openSign} disabled={!!busy}>
+              <PenLine size={14} /> {DF.sendToSign}
             </Button>
           )}
           {doc && (isQuote || isIssued) && doc.status !== "CANCELLED" && p.permissions.canEdit && (
@@ -334,6 +357,9 @@ export function DocumentEditor(p: Props) {
                     <DropdownMenuSeparator />
                   </>
                 )}
+                <DropdownMenuItem className="text-[13px]" onClick={() => (window.location.href = `${base}/${doc.id}/pdf`)}>
+                  <FileDown size={14} /> {DF.downloadPdf}
+                </DropdownMenuItem>
                 {p.permissions.canCreate && (
                   <DropdownMenuItem className="text-[13px]" onClick={duplicate}>
                     <Copy size={14} /> Duplicar
@@ -358,6 +384,12 @@ export function DocumentEditor(p: Props) {
               <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-[12px] text-muted-foreground">
                 <ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-600" />
                 Factura emitida: es inalterable. Para corregirla o anularla emite una factura rectificativa.
+              </div>
+            )}
+            {signatureActive && (
+              <div className="flex items-start gap-2 rounded-lg border border-[#2f6bff]/20 bg-[#2f6bff]/5 px-3 py-2.5 text-[12px] text-muted-foreground">
+                <PenLine size={14} className="mt-0.5 shrink-0 text-[#2f6bff]" />
+                {DF.lockedWhileSigning}
               </div>
             )}
             {isRect && doc?.rectifies && (
@@ -469,8 +501,9 @@ export function DocumentEditor(p: Props) {
                         <tr key={l.key} className="group align-top">
                           <td className="border-b border-border/30 px-4 py-1.5">
                             <textarea
-                              rows={1}
-                              className={cn(textareaCls, "min-h-8 resize-y py-1.5 disabled:resize-none")}
+                              // Grows with its content (field-sizing), with a rows estimate as fallback for older browsers.
+                              rows={Math.max(1, l.description.split("\n").length, Math.ceil(l.description.length / 48))}
+                              className={cn(textareaCls, "min-h-8 resize-y py-1.5 [field-sizing:content] disabled:resize-none")}
                               value={l.description}
                               disabled={!editable}
                               placeholder="Descripción del producto o servicio"
@@ -685,6 +718,8 @@ export function DocumentEditor(p: Props) {
               )}
             </Card>
 
+            {doc && esign?.current && <SignaturePanel tenantSlug={p.tenantSlug} current={esign.current} previous={esign.previous} canSend={esign.canSend} live={esign.enabled} />}
+
             {isIssued && doc && doc.status !== "CANCELLED" && (
               <PaymentsCard tenantSlug={p.tenantSlug} doc={doc} pending={pending} canEdit={p.permissions.canEdit} />
             )}
@@ -750,6 +785,9 @@ export function DocumentEditor(p: Props) {
             router.push(`${base}/${res.id}`);
           }}
         />
+      )}
+      {doc && esign?.enabled && esign.canSend && (
+        <SendToSignDialog tenantSlug={p.tenantSlug} quoteId={doc.id} state={esign} open={signOpen} onOpenChange={setSignOpen} />
       )}
       {doc && (
         <EmailDialog
