@@ -1,26 +1,38 @@
 "use client";
 
 import React, { useState, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { updateProfileAction, createWorkspaceAction, inviteUsersAction } from '../actions';
 
-export function OnboardingWizard() {
-  const router = useRouter();
-  const [step, setStep] = useState(1);
+type Props = {
+  /** 1 = profile, 2 = workspace (used for `?new=1` when the user already has a workspace). */
+  initialStep?: 1 | 2;
+  initialName?: string;
+  /** Where "Cancelar" goes when creating an additional workspace. */
+  cancelHref?: string | null;
+  pendingInvites?: { token: string; tenantName: string }[];
+};
+
+export function OnboardingWizard({ initialStep = 1, initialName = "", cancelHref = null, pendingInvites = [] }: Props) {
+  const [step, setStep] = useState<number>(initialStep);
   const [isLoading, setIsLoading] = useState(false);
   const [tenantSlug, setTenantSlug] = useState("");
+  const steps = initialStep === 2 ? [2, 3] : [1, 2, 3];
 
   // Step 1 State
-  const [profile, setProfile] = useState({ firstName: "", lastName: "" });
+  const [profile, setProfile] = useState(() => {
+    const [firstName = "", ...rest] = initialName.trim().split(/\s+/);
+    return { firstName, lastName: rest.join(" ") };
+  });
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   
   // Step 2 State
-  const [workspace, setWorkspace] = useState({ companyName: "", handle: "", billingCountry: "US" });
+  const [workspace, setWorkspace] = useState({ companyName: "", handle: "", billingCountry: "ES" });
+  const [handleTouched, setHandleTouched] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
@@ -29,8 +41,8 @@ export function OnboardingWizard() {
 
   async function handleProfileSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!profile.firstName || !profile.lastName) {
-      return toast.error("Please fill in your name");
+    if (!profile.firstName.trim()) {
+      return toast.error("Introduce tu nombre");
     }
     setIsLoading(true);
     const fd = new FormData();
@@ -43,7 +55,7 @@ export function OnboardingWizard() {
     const res = await updateProfileAction(fd);
     setIsLoading(false);
     
-    if (res.error) {
+    if ("error" in res) {
       toast.error(res.error);
     } else {
       setStep(2);
@@ -53,7 +65,7 @@ export function OnboardingWizard() {
   async function handleWorkspaceSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!workspace.companyName || !workspace.handle) {
-      return toast.error("Please fill in workspace details");
+      return toast.error("Completa los datos del espacio de trabajo");
     }
     setIsLoading(true);
     const fd = new FormData();
@@ -67,29 +79,41 @@ export function OnboardingWizard() {
     const res = await createWorkspaceAction(fd);
     setIsLoading(false);
 
-    if (res.error) {
+    if ("error" in res) {
       toast.error(res.error);
     } else {
-      setTenantSlug(res.slug!);
+      setTenantSlug(res.slug);
       setStep(3);
     }
   }
 
+  function finish() {
+    toast.success("¡Bienvenido/a a NotiCRM!");
+    window.location.assign(`/${tenantSlug}/home`);
+  }
+
   async function handleInvitesSubmit(e?: React.FormEvent) {
     e?.preventDefault();
-    const validInvites = invites.filter(i => i.email.includes("@"));
-    
-    if (validInvites.length > 0) {
-      setIsLoading(true);
-      const res = await inviteUsersAction(tenantSlug, validInvites);
-      setIsLoading(false);
-      if (res.error) {
-        return toast.error(res.error);
-      }
+    const validInvites = invites.filter(i => i.email.trim().includes("@"));
+
+    if (validInvites.length === 0) return finish();
+
+    setIsLoading(true);
+    const res = await inviteUsersAction(tenantSlug, validInvites);
+    setIsLoading(false);
+    if ("error" in res) {
+      return toast.error(res.error);
     }
-    
-    toast.success("Welcome to NotiCRM!");
-    window.location.href = `/${tenantSlug}/home`;
+    if (res.failed.length > 0) {
+      res.failed.forEach(f => toast.error(f.error));
+      // Keep only the rows that failed so the user can fix them or skip.
+      const failedEmails = new Set(res.failed.map(f => f.email));
+      setInvites(invites.filter(i => failedEmails.has(i.email.trim().toLowerCase())));
+      if (res.sent.length > 0) toast.success(`${res.sent.length} invitación(es) enviada(s)`);
+      return;
+    }
+    toast.success(res.sent.length === 1 ? "Invitación enviada" : `${res.sent.length} invitaciones enviadas`);
+    finish();
   }
 
   // Animated mock UI based on the current step
@@ -166,11 +190,25 @@ export function OnboardingWizard() {
          </div>
 
          <div className="flex-1 flex flex-col justify-center max-w-sm w-full mx-auto">
+            {step < 3 && pendingInvites.length > 0 && (
+              <div className="mb-8 rounded-lg border border-[#2f6bff]/30 bg-[#2f6bff]/5 p-4 space-y-2">
+                <p className="text-[13px] font-medium text-zinc-900">Tienes invitaciones pendientes</p>
+                <ul className="space-y-1">
+                  {pendingInvites.map((i) => (
+                    <li key={i.token} className="flex items-center justify-between gap-3 text-[13px]">
+                      <span className="text-zinc-600 truncate">{i.tenantName}</span>
+                      <a href={`/invite?token=${i.token}`} className="font-medium text-[#2f6bff] hover:underline shrink-0">Ver invitación</a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {step === 1 && (
               <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8">
                 <div className="space-y-2">
-                  <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">Let's get to know you</h1>
-                  <p className="text-zinc-500 text-sm">We'll use this info to personalize your profile.</p>
+                  <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">Cuéntanos sobre ti</h1>
+                  <p className="text-zinc-500 text-sm">Usaremos estos datos para personalizar tu perfil.</p>
                 </div>
                 
                 <form onSubmit={handleProfileSubmit} className="space-y-6">
@@ -190,29 +228,29 @@ export function OnboardingWizard() {
                       className="w-20 h-20 rounded-full border-2 border-dashed border-zinc-200 bg-zinc-50 flex items-center justify-center text-zinc-400 cursor-pointer overflow-hidden hover:bg-zinc-100 transition-colors"
                     >
                       {avatarFile ? (
-                        <img src={URL.createObjectURL(avatarFile)} alt="Avatar preview" className="w-full h-full object-cover" />
+                        <img src={URL.createObjectURL(avatarFile)} alt="Vista previa del avatar" className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-xs font-medium">Add Photo</span>
+                        <span className="text-xs font-medium">Añadir foto</span>
                       )}
                     </div>
                     <div className="flex-1 text-sm text-zinc-500">
-                      Upload a square image, ideally 500x500px or larger.
+                      Sube una imagen cuadrada, idealmente de 500×500 px o más (opcional).
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="firstName">First name</Label>
-                      <Input id="firstName" value={profile.firstName} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setProfile({...profile, firstName: e.target.value})} autoFocus placeholder="Jane" />
+                      <Label htmlFor="firstName">Nombre</Label>
+                      <Input id="firstName" value={profile.firstName} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setProfile({...profile, firstName: e.target.value})} autoFocus placeholder="Ana" />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="lastName">Last name</Label>
-                      <Input id="lastName" value={profile.lastName} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setProfile({...profile, lastName: e.target.value})} placeholder="Doe" />
+                      <Label htmlFor="lastName">Apellidos</Label>
+                      <Input id="lastName" value={profile.lastName} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setProfile({...profile, lastName: e.target.value})} placeholder="García" />
                     </div>
                   </div>
 
                   <Button type="submit" disabled={isLoading} className="w-full">
-                    {isLoading ? "Saving..." : "Continue"}
+                    {isLoading ? "Guardando..." : "Continuar"}
                   </Button>
                 </form>
               </div>
@@ -221,8 +259,8 @@ export function OnboardingWizard() {
             {step === 2 && (
               <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8">
                 <div className="space-y-2">
-                  <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">Create your workspace</h1>
-                  <p className="text-zinc-500 text-sm">This is your company's shared environment in NotiCRM.</p>
+                  <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{initialStep === 2 ? "Nuevo espacio de trabajo" : "Crea tu espacio de trabajo"}</h1>
+                  <p className="text-zinc-500 text-sm">El entorno compartido de tu empresa en NotiCRM.</p>
                 </div>
                 
                 <form onSubmit={handleWorkspaceSubmit} className="space-y-6">
@@ -242,51 +280,63 @@ export function OnboardingWizard() {
                       className="w-16 h-16 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center justify-center text-zinc-400 cursor-pointer shadow-sm overflow-hidden hover:bg-zinc-100 transition-colors"
                     >
                       {logoFile ? (
-                        <img src={URL.createObjectURL(logoFile)} alt="Logo preview" className="w-full h-full object-cover" />
+                        <img src={URL.createObjectURL(logoFile)} alt="Vista previa del logo" className="w-full h-full object-cover" />
                       ) : (
                         <span className="text-xl">+</span>
                       )}
                     </div>
                     <div className="flex-1 text-sm text-zinc-500">
-                      Company Logo
+                      Logo de la empresa (opcional)
                     </div>
                   </div>
 
                   <div className="space-y-4">
                     <div className="space-y-2">
-                      <Label htmlFor="companyName">Company name</Label>
-                      <Input id="companyName" value={workspace.companyName} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setWorkspace({...workspace, companyName: e.target.value})} autoFocus placeholder="Acme Inc." />
+                      <Label htmlFor="companyName">Nombre de la empresa</Label>
+                      <Input id="companyName" value={workspace.companyName} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>{
+                        const companyName = e.target.value;
+                        const suggested = companyName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+                        setWorkspace({...workspace, companyName, handle: handleTouched ? workspace.handle : suggested});
+                      }} autoFocus placeholder="Acme S.L." />
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="handle">Workspace handle</Label>
+                      <Label htmlFor="handle">Identificador</Label>
                       <div className="flex items-center">
                         <span className="bg-zinc-100 border border-r-0 border-zinc-200 text-zinc-500 px-3 h-10 flex items-center rounded-l-md text-sm">noticrm.com/</span>
-                        <Input id="handle" className="rounded-l-none" value={workspace.handle} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setWorkspace({...workspace, handle: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')})} placeholder="acme-inc" />
+                        <Input id="handle" className="rounded-l-none" value={workspace.handle} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>{ setHandleTouched(true); setWorkspace({...workspace, handle: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30)}); }} placeholder="acme" />
                       </div>
                     </div>
 
                     <div className="space-y-2">
-                      <Label>Billing Country</Label>
+                      <Label>País de facturación</Label>
                       <select 
                         className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                         value={workspace.billingCountry} 
                         onChange={(e) => setWorkspace({...workspace, billingCountry: e.target.value})}
                       >
-                        <option value="US">United States</option>
-                        <option value="GB">United Kingdom</option>
-                        <option value="ES">Spain</option>
-                        <option value="FR">France</option>
-                        <option value="DE">Germany</option>
-                        <option value="CA">Canada</option>
-                        <option value="OTHER">Other</option>
+                        <option value="ES">España</option>
+                        <option value="PT">Portugal</option>
+                        <option value="FR">Francia</option>
+                        <option value="DE">Alemania</option>
+                        <option value="IT">Italia</option>
+                        <option value="GB">Reino Unido</option>
+                        <option value="US">Estados Unidos</option>
+                        <option value="MX">México</option>
+                        <option value="AR">Argentina</option>
+                        <option value="CO">Colombia</option>
+                        <option value="CL">Chile</option>
+                        <option value="OTHER">Otro</option>
                       </select>
                     </div>
                   </div>
 
                   <Button type="submit" disabled={isLoading} className="w-full">
-                    {isLoading ? "Creating..." : "Create Workspace"}
+                    {isLoading ? "Creando..." : "Crear espacio de trabajo"}
                   </Button>
+                  {cancelHref && (
+                    <a href={cancelHref} className="block text-center text-sm text-zinc-500 hover:underline">Cancelar</a>
+                  )}
                 </form>
               </div>
             )}
@@ -294,8 +344,8 @@ export function OnboardingWizard() {
             {step === 3 && (
               <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8">
                 <div className="space-y-2">
-                  <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">Collaborate with your team</h1>
-                  <p className="text-zinc-500 text-sm">Invite your colleagues to {workspace.companyName || 'your workspace'}. Everyone gets more done when working together.</p>
+                  <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">Invita a tu equipo</h1>
+                  <p className="text-zinc-500 text-sm">Invita a tus compañeros a {workspace.companyName || 'tu espacio de trabajo'}. Recibirán un email con el enlace para unirse.</p>
                 </div>
                 
                 <form onSubmit={handleInvitesSubmit} className="space-y-6">
@@ -303,7 +353,7 @@ export function OnboardingWizard() {
                     {invites.map((invite, idx) => (
                       <div key={idx} className="flex items-center gap-2">
                         <Input 
-                          placeholder="colleague@company.com" 
+                          placeholder="compañero@empresa.com" 
                           type="email"
                           value={invite.email}
                           autoFocus={idx === 0}
@@ -323,7 +373,7 @@ export function OnboardingWizard() {
                            }}
                         >
                           <option value="ADMIN">Admin</option>
-                          <option value="MEMBER">Member</option>
+                          <option value="MEMBER">Miembro</option>
                         </select>
                       </div>
                     ))}
@@ -331,18 +381,18 @@ export function OnboardingWizard() {
                     <button 
                       type="button" 
                       onClick={() => setInvites([...invites, { email: "", role: "MEMBER" }])}
-                      className="text-sm font-medium text-emerald-600 hover:text-emerald-700 flex items-center gap-1 mt-2"
+                      className="text-sm font-medium text-[#2f6bff] hover:text-[#1a55e8] flex items-center gap-1 mt-2"
                     >
-                      + Add another 
+                      + Añadir otro
                     </button>
                   </div>
 
                   <div className="pt-4 flex flex-col gap-3">
                     <Button type="submit" disabled={isLoading} className="w-full h-11 bg-zinc-900 hover:bg-zinc-800">
-                      {isLoading ? "Sending..." : "Send invites & Finish"}
+                      {isLoading ? "Enviando..." : "Enviar invitaciones y terminar"}
                     </Button>
-                    <Button type="button" variant="ghost" onClick={() => handleInvitesSubmit()} className="w-full hover:bg-transparent hover:underline text-zinc-500">
-                      I'll do this later
+                    <Button type="button" variant="ghost" disabled={isLoading} onClick={finish} className="w-full hover:bg-transparent hover:underline text-zinc-500">
+                      Lo haré más tarde
                     </Button>
                   </div>
                 </form>
@@ -352,7 +402,7 @@ export function OnboardingWizard() {
 
          {/* Steps indicator */}
          <div className="mt-12 flex gap-2 w-full max-w-sm mx-auto justify-center">
-            {[1, 2, 3].map((s) => (
+            {steps.map((s) => (
               <div key={s} className={`h-1.5 rounded-full transition-all duration-300 ${step === s ? 'w-8 bg-zinc-900' : step > s ? 'w-8 bg-zinc-200' : 'w-4 bg-zinc-100'}`}></div>
             ))}
          </div>

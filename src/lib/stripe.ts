@@ -1,14 +1,27 @@
-import 'server-only';
+import "server-only";
 
-import Stripe from 'stripe';
+import Stripe from "stripe";
 
-// Fallback to a dummy key to prevent server crash during boot/build if env is missing
-const apiKey = process.env.STRIPE_SECRET_KEY || 'sk_test_dummy';
+/** True when the Stripe secret key is present. Pages use it to disable checkout instead of crashing. */
+export const isStripeConfigured = () => Boolean(process.env.STRIPE_SECRET_KEY);
 
-export const stripe = new Stripe(apiKey, {
-  apiVersion: '2025-01-27.acacia' as any, // Bypass strict typing if needed format has changed
-  appInfo: {
-    name: 'NotiCRM',
-    url: 'https://noticrm.com',
-  },
-});
+type StripeApiVersion = NonNullable<ConstructorParameters<typeof Stripe>[1]>["apiVersion"];
+
+let client: Stripe | null = null;
+
+/**
+ * Lazily creates the Stripe client. Never throws at import time; returns null when
+ * STRIPE_SECRET_KEY is missing so callers can show "Pagos no configurados".
+ */
+export function getStripe(): Stripe | null {
+  const apiKey = process.env.STRIPE_SECRET_KEY;
+  if (!apiKey) return null;
+  if (!client) {
+    client = new Stripe(apiKey, {
+      // Pinned: the webhook reads subscription.current_period_end, which newer API versions moved to items.
+      apiVersion: "2025-01-27.acacia" as unknown as StripeApiVersion,
+      appInfo: { name: "NotiCRM", url: "https://noticrm.com" },
+    });
+  }
+  return client;
+}

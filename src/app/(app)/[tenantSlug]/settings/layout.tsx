@@ -1,5 +1,6 @@
-import React from 'react';
-import { SettingsSidebar } from './components/settings-sidebar';
+import React from "react";
+import { requirePageContext } from "@/lib/tenant";
+import { SettingsSidebar } from "./components/settings-sidebar";
 
 export default async function SettingsLayoutWrapper({
   children,
@@ -9,15 +10,12 @@ export default async function SettingsLayoutWrapper({
   params: Promise<{ tenantSlug: string }>;
 }) {
   const { tenantSlug } = await params;
+  await requirePageContext(tenantSlug);
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-background h-screen w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex flex-col md:flex-row bg-background h-dvh w-full overflow-hidden animate-in fade-in duration-200">
       <SettingsSidebar tenantSlug={tenantSlug} />
-      
-      {/* Settings Main Content */}
-      <main className="flex-1 h-full overflow-y-auto bg-background flex flex-col">
-        {children}
-      </main>
+      <main className="flex-1 min-h-0 min-w-0 overflow-y-auto bg-background">{children}</main>
     </div>
   );
 }

@@ -1,74 +1,59 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
+import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createCheckoutSessionAction, createCustomerPortalSessionAction } from "../billing.actions";
-import { Loader2 } from "lucide-react";
 
-interface UpgradeButtonProps extends React.ComponentProps<typeof Button> {
-  tenantId: string;
-  productId: string;
-  isAnnual?: boolean;
-  children?: React.ReactNode;
-}
+type ButtonProps = Omit<React.ComponentProps<typeof Button>, "onClick">;
 
-export function UpgradeButton({ tenantId, productId, isAnnual = false, children, ...props }: UpgradeButtonProps) {
+export function UpgradeButton({
+  tenantSlug,
+  productId,
+  isAnnual = false,
+  children,
+  disabled,
+  ...props
+}: ButtonProps & { tenantSlug: string; productId: string; isAnnual?: boolean }) {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const handleUpgrade = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const { url } = await createCheckoutSessionAction(productId, tenantId, isAnnual);
-      if (url) {
-        window.location.href = url;
-      }
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "Error al iniciar el pago");
-    } finally {
+  const handle = async () => {
+    setLoading(true);
+    const res = await createCheckoutSessionAction(tenantSlug, productId, isAnnual);
+    if ("error" in res) {
       setLoading(false);
+      toast.error(res.error);
+      return;
     }
+    window.location.href = res.url;
   };
 
   return (
-    <div className="flex flex-col gap-1 w-full">
-      <Button onClick={handleUpgrade} disabled={loading} {...props}>
-        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        {children}
-      </Button>
-      {error && <p className="text-[10px] text-red-500 font-medium text-center">{error}</p>}
-    </div>
+    <Button onClick={handle} disabled={disabled || loading} {...props}>
+      {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+      {children}
+    </Button>
   );
 }
 
-interface PortalButtonProps extends React.ComponentProps<typeof Button> {
-  tenantId: string;
-  children?: React.ReactNode;
-}
-
-export function PortalButton({ tenantId, children, ...props }: PortalButtonProps) {
+export function PortalButton({ tenantSlug, children, disabled, ...props }: ButtonProps & { tenantSlug: string }) {
   const [loading, setLoading] = useState(false);
 
-  const handlePortal = async () => {
-    try {
-      setLoading(true);
-      const { url } = await createCustomerPortalSessionAction(tenantId);
-      if (url) {
-        window.location.href = url;
-      }
-    } catch (err: any) {
-      console.error(err);
-      alert(err.message || "No se pudo acceder al portal");
-    } finally {
+  const handle = async () => {
+    setLoading(true);
+    const res = await createCustomerPortalSessionAction(tenantSlug);
+    if ("error" in res) {
       setLoading(false);
+      toast.error(res.error);
+      return;
     }
+    window.location.href = res.url;
   };
 
   return (
-    <Button onClick={handlePortal} disabled={loading} {...props}>
-      {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+    <Button onClick={handle} disabled={disabled || loading} {...props}>
+      {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       {children}
     </Button>
   );

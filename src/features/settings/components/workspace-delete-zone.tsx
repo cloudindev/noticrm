@@ -29,30 +29,30 @@ export function WorkspaceDeleteZone({
   const [isDeleting, setIsDeleting] = useState(false);
   const router = useRouter();
 
-  const isConfirmed = confirmText === workspaceName;
+  const isConfirmed = confirmText.trim() === workspaceName.trim();
 
   async function handleDelete() {
     if (!isConfirmed) return;
     setIsDeleting(true);
-    const res = await deleteWorkspaceAction(tenantSlug);
-    setIsDeleting(false);
-
-    if (res.error) {
+    const res = await deleteWorkspaceAction(tenantSlug, confirmText);
+    if ("error" in res) {
+      setIsDeleting(false);
       toast.error(res.error);
-    } else {
-      toast.success("Espacio de trabajo eliminado correctamente.");
-      router.push("/");
+      return;
     }
+    toast.success("Espacio de trabajo eliminado.");
+    router.replace(res.redirectTo);
+    router.refresh();
   }
 
   return (
     <div className="mb-10 max-w-3xl">
       <h2 className="text-sm font-semibold mb-4">Zona de peligro</h2>
       
-      <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 flex items-center justify-between">
+      <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="text-[14px] font-semibold text-foreground mb-1">Eliminar espacio de trabajo</h3>
-          <p className="text-sm text-muted-foreground">Una vez eliminado, tu espacio de trabajo no podrá recuperarse</p>
+          <p className="text-sm text-muted-foreground">Se borrarán todos sus datos y miembros. No se puede deshacer. Solo el propietario puede hacerlo.</p>
         </div>
 
         <Dialog open={isOpen} onOpenChange={(open) => {
@@ -69,16 +69,16 @@ export function WorkspaceDeleteZone({
             <DialogHeader className="space-y-3">
               <DialogTitle className="text-xl text-red-600 flex items-center gap-2">
                 <Trash2 size={20} />
-                Confirmar Eliminación
+                Confirmar eliminación
               </DialogTitle>
               <DialogDescription className="text-base text-muted-foreground">
                 Esta acción es <span className="font-semibold text-foreground">permanente e irreversible</span>. 
-                Se borrarán todos los datos, miembros, leads y configuraciones del espacio de trabajo <b>{workspaceName}</b>.
+                Se borrarán todas las empresas, personas, oportunidades, tareas, facturas, miembros y ajustes del espacio de trabajo <b>{workspaceName}</b>.
               </DialogDescription>
             </DialogHeader>
             <div className="py-4 space-y-3">
               <label className="text-sm font-medium text-foreground">
-                Por favor, escribe el nombre del espacio de trabajo para confirmar:
+                Escribe el nombre del espacio de trabajo para confirmar:
                 <br />
                 <span className="text-muted-foreground select-all font-mono bg-muted px-1 py-0.5 rounded text-xs mt-1 inline-block">
                   {workspaceName}
@@ -88,6 +88,8 @@ export function WorkspaceDeleteZone({
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
                 placeholder={workspaceName}
+                aria-label="Nombre del espacio de trabajo"
+                autoComplete="off"
                 className="font-medium"
               />
             </div>

@@ -15,6 +15,8 @@ export default auth((req) => {
     pathname.startsWith("/login") ||
     pathname.startsWith("/register") ||
     pathname.startsWith("/forgot-password") ||
+    pathname === "/reset-password" ||
+    pathname === "/invite" ||
     pathname === "/"
   ) {
     return NextResponse.next();
@@ -24,16 +26,17 @@ export default auth((req) => {
   const isAuthenticated = !!req.auth;
 
   if (!isAuthenticated) {
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+    // Send the user back where they were going after signing in.
+    const login = new URL("/login", req.nextUrl.origin);
+    if (pathname !== "/app") login.searchParams.set("callbackUrl", `${pathname}${req.nextUrl.search}`);
+    return NextResponse.redirect(login);
   }
 
-  const token = req.auth?.user as any;
-
+  // "/app" is a generic entry point: /onboarding resolves the user's workspaces
+  // from the database and redirects to the right home (or shows the wizard).
   if (pathname === "/app") {
-     const slug = token?.tenantSlug || "app";
-     url.pathname = `/${slug}/home`;
-     return NextResponse.redirect(url);
+    url.pathname = "/onboarding";
+    return NextResponse.redirect(url);
   }
 
   return NextResponse.next();

@@ -1,15 +1,9 @@
 import React from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { User } from 'lucide-react';
 import { MembersManagerClient } from '@/features/settings/components/members-manager-client';
-import { PrismaClient } from "@prisma/client";
-import { notFound } from "next/navigation";
-import { auth } from "@/lib/auth";
-
-const prisma = new PrismaClient();
+import { prisma } from "@/lib/prisma";
+import { requirePageContext } from "@/lib/tenant";
+import { isInviteExpired } from "@/features/auth/server/invites";
 
 export default async function MembersSettingsPage({
   params,
@@ -17,25 +11,20 @@ export default async function MembersSettingsPage({
   params: Promise<{ tenantSlug: string }>;
 }) {
   const { tenantSlug } = await params;
-  const session = await auth();
+  const ctx = await requirePageContext(tenantSlug);
 
-  // Fetch tenant and memberships
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: tenantSlug },
-    include: {
-      members: {
-        include: {
-          user: true
-        }
-      }
-    }
-  });
-
-  if (!tenant || !session?.user?.id) return notFound();
-
-  const invites = await prisma.invite.findMany({
-    where: { tenantId: tenant.id, status: 'PENDING' }
-  });
+  const [memberships, invites] = await Promise.all([
+    prisma.membership.findMany({
+      where: { tenantId: ctx.tenant.id },
+      orderBy: { createdAt: "asc" },
+      include: { user: { select: { id: true, name: true, email: true, image: true } } },
+    }),
+    prisma.invite.findMany({
+      where: { tenantId: ctx.tenant.id, status: 'PENDING' },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, email: true, role: true, createdAt: true, updatedAt: true },
+    }),
+  ]);
 
   return (
     <div className="flex flex-col h-full w-full">
@@ -47,28 +36,31 @@ export default async function MembersSettingsPage({
 
       <div className="flex-1 overflow-y-auto w-full">
         <div className="mx-auto max-w-5xl py-10 px-8">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold mb-1">Miembros</h1>
-        <p className="text-sm text-muted-foreground">Gestiona los miembros, niveles de acceso e invita nuevos usuarios.</p>
-      </div>
+          <div className="mb-6">
+            <h1 className="text-2xl font-semibold mb-1">Miembros</h1>
+            <p className="text-sm text-muted-foreground">Gestiona los miembros, niveles de acceso e invita nuevos usuarios.</p>
+          </div>
 
-      {/* Static "Tab" Header representation (no Teams) */}
-      <div className="flex items-center gap-6 border-b border-border/40 mb-6 px-1">
-        <div className="pb-3 border-b-2 border-primary text-sm font-semibold flex items-center gap-2">
-          <User size={15} className="text-muted-foreground" />
-          Miembros
-        </div>
-      </div>
+          <div className="flex items-center gap-6 border-b border-border/40 mb-6 px-1">
+            <div className="pb-3 border-b-2 border-primary text-sm font-semibold flex items-center gap-2">
+              <User size={15} className="text-muted-foreground" />
+              Miembros
+            </div>
+          </div>
 
-      {/* Toolbar & Members Table Container */}
-      <MembersManagerClient 
-        tenantSlug={tenantSlug} 
-        memberships={tenant.members} 
-        invites={invites}
-        currentUserId={session.user.id}
-      />
-
+          <MembersManagerClient
+            tenantSlug={tenantSlug}
+            memberships={memberships}
+            invites={invites.map((i) => ({
+              id: i.id,
+              email: i.email,
+              role: i.role,
+              sentAt: i.updatedAt.toISOString(),
+              expired: isInviteExpired(i),
+            }))}
+            currentUserId={ctx.userId}
+            currentUserRole={ctx.membership.role}
+          />
         </div>
       </div>
     </div>

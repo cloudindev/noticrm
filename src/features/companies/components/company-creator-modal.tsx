@@ -137,10 +137,10 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
       }
     }
 
-    const { error, companyId } = await createCompany(tenantSlug, formData);
+    const res = await createCompany(tenantSlug, formData);
 
-    if (error) {
-      toast.error(error);
+    if ("error" in res) {
+      toast.error(res.error);
     } else {
       toast.success(isCompany ? "Empresa creada con éxito" : "Contacto creado con éxito");
       onOpenChange(false);

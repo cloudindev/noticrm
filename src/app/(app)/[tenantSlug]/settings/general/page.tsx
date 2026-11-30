@@ -1,93 +1,85 @@
-import React from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Camera, Copy, Download, LayoutGrid, Calendar, Building } from 'lucide-react';
-import { WorkspaceDeleteZone } from '@/features/settings/components/workspace-delete-zone';
-import { GeneralSettingsForm } from '@/features/settings/components/general-settings-form';
-import { WorkspaceLogoUpload } from '@/features/settings/components/workspace-logo-upload';
+import React from "react";
+import { Building, Building2, Download, Target, Users } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { canAccess, isAdmin, ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
+import { WorkspaceDeleteZone } from "@/features/settings/components/workspace-delete-zone";
+import { GeneralSettingsForm } from "@/features/settings/components/general-settings-form";
+import { WorkspaceLogoUpload } from "@/features/settings/components/workspace-logo-upload";
+import { SettingsPage } from "@/features/settings/components/settings-page";
 
-import { PrismaClient } from "@prisma/client";
-import { notFound } from "next/navigation";
+export const metadata = { title: "General | Ajustes | NotiCRM" };
 
-const prisma = new PrismaClient();
-
-export default async function GeneralSettingsPage({
-  params,
-}: {
-  params: Promise<{ tenantSlug: string }>;
-}) {
+export default async function GeneralSettingsPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
-  
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: tenantSlug }
-  });
+  const ctx = await requirePageContext(tenantSlug);
+  const m = ctx.membership;
+  const admin = isAdmin(m);
+  const canExport = permissionsFor(m).canExport;
+  const tenantId = ctx.tenant.id;
+  const scope = ownerScope(ctx);
 
-  if (!tenant) return notFound();
-
-  const workspaceName = tenant.name;
+  const exportsList = canExport
+    ? (
+        await Promise.all([
+          canAccess(m, "companies")
+            ? prisma.company.count({ where: { tenantId, ...scope } }).then((n) => ({ entity: "companies", label: "Empresas", icon: <Building2 size={15} />, count: n }))
+            : null,
+          canAccess(m, "people")
+            ? prisma.person.count({ where: { tenantId, ...scope } }).then((n) => ({ entity: "people", label: "Personas", icon: <Users size={15} />, count: n }))
+            : null,
+          canAccess(m, "leads")
+            ? prisma.lead.count({ where: { tenantId, ...scope } }).then((n) => ({ entity: "leads", label: "Oportunidades", icon: <Target size={15} />, count: n }))
+            : null,
+        ])
+      ).filter((x) => x !== null)
+    : [];
 
   return (
-    <div className="flex flex-col h-full w-full">
-      {/* Top Header */}
-      <div className="flex h-14 items-center px-6 border-b border-border/40 gap-2 shrink-0 bg-background z-10 sticky top-0">
-        <Building size={16} className="text-muted-foreground" />
-        <span className="text-sm font-semibold">General</span>
-      </div>
+    <SettingsPage icon={<Building size={16} />} title="General" description="Ajustes del espacio de trabajo actual.">
+      <WorkspaceLogoUpload currentLogoUrl={ctx.tenant.logoUrl} workspaceName={ctx.tenant.name} tenantSlug={tenantSlug} canEdit={admin} />
+      <GeneralSettingsForm tenantSlug={tenantSlug} initialName={ctx.tenant.name} canEdit={admin} />
 
-      <div className="flex-1 overflow-y-auto w-full">
-        <div className="mx-auto max-w-4xl py-10 px-8">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-2xl font-semibold mb-1">General</h1>
-        <p className="text-sm text-muted-foreground">Modifica los ajustes de tu espacio de trabajo actual</p>
-      </div>
+      <div className="my-10 h-px bg-border/40" />
 
-      <div className="my-10 h-px bg-border/40 max-w-3xl" />
+      <section className="mb-10">
+        <h2 className="text-sm font-semibold mb-1">Exportar datos</h2>
+        <p className="text-sm text-muted-foreground mb-4">
+          Descarga tus registros en CSV (UTF-8), compatible con Excel, Google Sheets y la importación de NotiCRM.
+        </p>
+        {canExport ? (
+          <ul className="rounded-xl border border-border/60 divide-y divide-border/40">
+            {exportsList.map((x) => (
+              <li key={x.entity} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="flex items-center gap-2.5 text-[13px] min-w-0">
+                  <span className="text-muted-foreground">{x.icon}</span>
+                  <span className="font-medium">{x.label}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {x.count} {x.count === 1 ? "registro" : "registros"}
+                  </span>
+                </div>
+                <a
+                  href={`/api/export/${x.entity}?slug=${encodeURIComponent(tenantSlug)}`}
+                  download
+                  className="inline-flex items-center gap-1.5 h-7 rounded-md border border-border/60 px-2.5 text-xs font-medium hover:bg-muted/50 transition-colors shrink-0"
+                >
+                  <Download size={13} /> Descargar CSV
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-xl border border-border/60 px-4 py-3 text-[13px] text-muted-foreground">
+            No tienes permiso para exportar datos. Pide a un administrador que te lo conceda.
+          </p>
+        )}
+      </section>
 
-      {/* Workspace Logo */}
-      <WorkspaceLogoUpload 
-        currentLogoUrl={tenant.logoUrl as string | null} 
-        workspaceName={workspaceName} 
-        tenantSlug={tenantSlug} 
-      />
-
-      {/* Form Fields & Save Action */}
-      <GeneralSettingsForm tenantSlug={tenantSlug} initialName={workspaceName} />
-
-      <div className="my-10 h-px bg-border/40 max-w-3xl" />
-
-      {/* Export Workspace Data */}
-      <div className="mb-10 max-w-3xl">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-sm font-semibold mb-1">Exportar datos</h2>
-            <p className="text-sm text-muted-foreground">Las exportaciones son en CSV y se pueden descargar en los próximos 7 días</p>
-          </div>
-          <Button variant="outline" size="sm" className="h-8 shadow-sm border-border/60 text-sm font-medium gap-2">
-            <Download size={14} />
-            Nueva exportación
-          </Button>
-        </div>
-        
-        <div className="rounded-xl border border-border/60 overflow-hidden shadow-sm">
-          <div className="grid grid-cols-2 gap-4 items-center px-4 py-3 border-b border-border/60 bg-muted/10 text-xs font-medium text-muted-foreground">
-            <div className="flex items-center gap-2"><LayoutGrid size={14} className="opacity-70" /> Tipo</div>
-            <div className="flex items-center gap-2"><Calendar size={14} className="opacity-70" /> Fecha</div>
-          </div>
-          <div className="px-4 py-4 text-sm text-muted-foreground bg-background">
-            Sin exportaciones
-          </div>
-        </div>
-      </div>
-
-      <div className="my-10 h-px bg-border/40 max-w-3xl" />
-
-      {/* Danger Zone */}
-      <WorkspaceDeleteZone tenantSlug={tenantSlug} workspaceName={workspaceName} />
-
-        </div>
-      </div>
-    </div>
+      {m.role === "OWNER" && (
+        <>
+          <div className="my-10 h-px bg-border/40" />
+          <WorkspaceDeleteZone tenantSlug={tenantSlug} workspaceName={ctx.tenant.name} />
+        </>
+      )}
+    </SettingsPage>
   );
 }

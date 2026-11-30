@@ -1,42 +1,39 @@
 "use client";
 
-import React from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
 
-export function SidebarNavItem({ 
-  icon, 
-  label, 
+export function SidebarNavItem({
+  icon,
+  label,
   href,
-  badge
-}: { 
+  badge,
+}: {
   icon: React.ReactNode;
   label: string;
   href: string;
   badge?: React.ReactNode;
 }) {
   const pathname = usePathname();
-  // Ensure the trailing slash or exact match logic to avoid partial matches
-  // e.g., if href is `/acme/home`, it should match `/acme/home` but not `/acme/home-stuff`
   const isActive = pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <Link
       href={href}
-      className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-[13px] font-medium transition-colors ${
-        isActive 
-          ? 'bg-muted/80 text-foreground' 
-          : 'text-foreground hover:bg-muted/50'
-      }`}
+      className={cn(
+        "flex items-center gap-2.5 rounded-md px-2 h-[30px] text-[13px] font-medium transition-colors",
+        isActive ? "bg-muted text-foreground shadow-[inset_0_0_0_1px_var(--border)]" : "text-foreground/80 hover:bg-muted/60 hover:text-foreground"
+      )}
     >
-      {icon}
-      <span>{label}</span>
-      {badge && (
-        <span className="ml-auto inline-flex h-5 items-center justify-center rounded-sm bg-[#2f6bff] px-1.5 text-[11px] font-medium text-white">
+      <span className="flex w-[18px] justify-center text-muted-foreground">{icon}</span>
+      <span className="truncate">{label}</span>
+      {badge !== undefined && (
+        <span className="ml-auto inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-foreground/[0.07] px-1 text-[11px] font-semibold text-muted-foreground">
           {badge}
         </span>
       )}
-
     </Link>
   );
 }

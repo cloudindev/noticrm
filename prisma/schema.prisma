@@ -7,7 +7,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // NextAuth.js Models
@@ -22,13 +23,17 @@ model User {
   accounts      Account[]
   sessions      Session[]
   memberships   Membership[]
-  sentInvites   Invite[]  @relation("UserInvites")
+  sentInvites   Invite[]     @relation("UserInvites")
 
   // Back-relations for data ownership
-  ownedCompanies Company[] @relation("CompanyOwner")
-  ownedPeople    Person[]  @relation("PersonOwner")
-  ownedLeads     Lead[]    @relation("LeadOwner")
-  assignedTasks  Task[]    @relation("TaskAssignee")
+  ownedCompanies Company[]       @relation("CompanyOwner")
+  ownedPeople    Person[]        @relation("PersonOwner")
+  ownedLeads     Lead[]          @relation("LeadOwner")
+  assignedTasks  Task[]          @relation("TaskAssignee")
+  notes          Note[]          @relation("NoteAuthor")
+  activities     Activity[]      @relation("ActivityActor")
+  aiChats        AiChat[]
+  emailsLogged   EmailActivity[] @relation("EmailAuthor")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -80,16 +85,28 @@ model Tenant {
   members      Membership[]
 
   // AI Configuration
-  geminiApiKey String?
-  aiEnabled    Boolean       @default(true)
+  aiEnabled       Boolean @default(true)
+  aiProvider      String  @default("gemini") // gemini, openai, anthropic
+  aiModel         String?
+  geminiApiKey    String?
+  openaiApiKey    String?
+  anthropicApiKey String?
+
+  // Installed marketplace modules (e.g. "billing")
+  modules String[] @default([])
 
   // Tenant Isolated Data
-  companies     Company[]
-  people        Person[]
-  leads         Lead[]
-  tasks         Task[]
-  emailActivity EmailActivity[]
-  invites       Invite[]  @relation("TenantInvites")
+  companies       Company[]
+  people          Person[]
+  leads           Lead[]
+  tasks           Task[]
+  emailActivity   EmailActivity[]
+  invites         Invite[]         @relation("TenantInvites")
+  notes           Note[]
+  activities      Activity[]
+  aiChats         AiChat[]
+  billingSettings BillingSettings?
+  invoices        Invoice[]
 
   // Billing & Subscriptions
   stripeCustomerId       String?   @unique
@@ -162,10 +179,10 @@ model Membership {
 }
 
 model Invite {
-  id        String @id @default(cuid())
-  email     String
-  role      Role   @default(MEMBER)
-  
+  id    String @id @default(cuid())
+  email String
+  role  Role   @default(MEMBER)
+
   // Section Access
   canAccessCompanies Boolean @default(true)
   canAccessPeople    Boolean @default(true)
@@ -187,7 +204,7 @@ model Invite {
   token     String @unique
 
   tenant  Tenant @relation("TenantInvites", fields: [tenantId], references: [id], onDelete: Cascade)
-  inviter       User      @relation("UserInvites", fields: [inviterId], references: [id], onDelete: Cascade)
+  inviter User   @relation("UserInvites", fields: [inviterId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -198,30 +215,29 @@ model Invite {
 // CRM Models
 
 model Company {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
-  
-  // Basic info (acts as generic display name in lists)
-  name     String
-  logoUrl  String?
 
-  
+  // Basic info (acts as generic display name in lists)
+  name    String
+  logoUrl String?
+
   // Entity Classification
-  entityType String  @default("COMPANY") // COMPANY or INDIVIDUAL (Persona Física)
-  
+  entityType String @default("COMPANY") // COMPANY or INDIVIDUAL (Persona Física)
+
   // Fiscal Identification (Company)
-  legalName  String? // Razón Social
-  taxId      String? // CIF / NIF / DNI
-  
+  legalName String? // Razón Social
+  taxId     String? // CIF / NIF / DNI
+
   // Fiscal Identification (Individual)
-  firstName       String?
-  lastName        String?
-  secondLastName  String?
-  
+  firstName      String?
+  lastName       String?
+  secondLastName String?
+
   // Contact Info
-  email    String?
-  phone    String?
-  website  String?
+  email   String?
+  phone   String?
+  website String?
 
   // Legal Representative (If Company)
   legalRepName     String?
@@ -229,14 +245,14 @@ model Company {
   legalRepTaxId    String?
   legalRepEmail    String?
   legalRepPhone    String?
-  
+
   // Fiscal Address
   address         String?
   addressCity     String?
   addressProvince String?
   addressZip      String?
   addressCountry  String? @default("España")
-  
+
   // Operating Address
   useSameAddress    Boolean @default(true)
   opAddress         String?
@@ -244,33 +260,35 @@ model Company {
   opAddressProvince String?
   opAddressZip      String?
   opAddressCountry  String?
-  
+
   // Business Information
   companyType    String? // Autónomo, SL, SA, Cooperativa, Otro
   sector         String?
   employeeCount  String?
   revenueRange   String?
   foundationYear Int?
-  
+
   // Bank Details
-  iban       String?
-  bankOwner  String?
-  bankName   String?
-  sepaUrl    String?
-  
+  iban      String?
+  bankOwner String?
+  bankName  String?
+  sepaUrl   String?
+
   // Documentation Uploads
   cifUrl        String?
   escriturasUrl String?
   dniUrl        String?
-  
-  notes    String? @db.Text
-  status   String  @default("ACTIVE")
-  ownerId  String?
 
-  tenant Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  owner  User?    @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  people Person[]
-  leads  Lead[]
+  notes   String? @db.Text
+  status  String  @default("ACTIVE")
+  ownerId String?
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner    User?           @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  people   Person[]
+  leads    Lead[]
+  emails   EmailActivity[]
+  invoices Invoice[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -279,16 +297,18 @@ model Company {
 }
 
 model Person {
-  id        String  @id @default(cuid())
-  tenantId  String
-  companyId String?
-  name      String
-  lastName  String?
-  email     String?
-  phone     String?
-  jobTitle  String?
-  notes     String? @db.Text
-  ownerId   String?
+  id          String  @id @default(cuid())
+  tenantId    String
+  companyId   String?
+  name        String
+  lastName    String?
+  email       String?
+  phone       String?
+  jobTitle    String?
+  linkedinUrl String?
+  city        String?
+  notes       String? @db.Text
+  ownerId     String?
 
   tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   company Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
@@ -303,38 +323,46 @@ model Person {
 }
 
 model Lead {
-  id        String    @id @default(cuid())
-  tenantId  String
-  companyId String?
-  personId  String?
-  name      String
-  status    String    @default("NEW") // Defines stage: NEW, IN_PROGRESS, WON, LOST
-  source    String?
-  value     Float?
-  notes     String?   @db.Text
-  dueDate   DateTime?
-  ownerId   String?
+  id          String    @id @default(cuid())
+  tenantId    String
+  companyId   String?
+  personId    String?
+  name        String
+  status      String    @default("PROSPECTING") // PROSPECTING, QUALIFIED, PROPOSAL, NEGOTIATION, WON, LOST
+  source      String?
+  value       Float?
+  currency    String    @default("EUR")
+  probability Int?
+  closedAt    DateTime?
+  lostReason  String?
+  notes       String?   @db.Text
+  dueDate     DateTime?
+  ownerId     String?
 
-  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  person  Person?  @relation(fields: [personId], references: [id], onDelete: SetNull)
-  owner   User?    @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  company Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  person  Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+  owner   User?           @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  emails  EmailActivity[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  invoices  Invoice[]
 
   @@index([tenantId])
 }
 
 model Task {
-  id              String    @id @default(cuid())
-  tenantId        String
-  title           String
-  status          String    @default("TODO") // TODO, IN_PROGRESS, COMPLETED
-  priority        String    @default("MEDIUM") // LOW, MEDIUM, HIGH
-  dueDate         DateTime?
-  assigneeId      String?
-  relatedEntityId String? // Generic link to Lead/Person/Company if needed
+  id                String    @id @default(cuid())
+  tenantId          String
+  title             String
+  description       String?   @db.Text
+  status            String    @default("TODO") // TODO, IN_PROGRESS, COMPLETED
+  completedAt       DateTime?
+  priority          String    @default("MEDIUM") // LOW, MEDIUM, HIGH
+  dueDate           DateTime?
+  assigneeId        String?
+  relatedEntityId   String? // Generic link to Lead/Person/Company if needed
   relatedEntityType String? // "COMPANY", "PERSON", "LEAD"
 
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -344,18 +372,264 @@ model Task {
   updatedAt DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, relatedEntityType, relatedEntityId])
 }
 
 model EmailActivity {
-  id       String   @id @default(cuid())
-  tenantId String
-  personId String?
-  subject  String
-  body     String   @db.Text
-  sentAt   DateTime
+  id        String   @id @default(cuid())
+  tenantId  String
+  personId  String?
+  companyId String?
+  leadId    String?
+  authorId  String?
+  direction String   @default("OUTBOUND") // OUTBOUND, INBOUND
+  status    String   @default("LOGGED") // LOGGED, SENT, FAILED
+  fromEmail String?
+  toEmail   String?
+  subject   String
+  body      String   @db.Text
+  sentAt    DateTime
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  person  Person?  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  author  User?    @relation("EmailAuthor", fields: [authorId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
+
+  @@index([tenantId, sentAt])
+}
+
+// Notes attached to any record (COMPANY, PERSON, LEAD)
+model Note {
+  id         String  @id @default(cuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  content    String  @db.Text
+  authorId   String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  author User?  @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, entityType, entityId])
+}
+
+// Timeline of what happened to each record
+model Activity {
+  id         String  @id @default(cuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  type       String // CREATED, UPDATED, STAGE_CHANGED, NOTE_ADDED, TASK_CREATED, TASK_COMPLETED, EMAIL_LOGGED, LINKED
+  summary    String
+  data       Json?
+  actorId    String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor  User?  @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, entityType, entityId])
+  @@index([tenantId, createdAt])
+}
+
+model AiChat {
+  id       String      @id @default(cuid())
+  tenantId String
+  userId   String
+  title    String
+  messages AiMessage[]
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, userId])
+}
+
+model AiMessage {
+  id      String @id @default(cuid())
+  chatId  String
+  role    String // user, assistant
+  content String @db.Text
+
+  chat AiChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([chatId])
+}
+
+// ------------------------------ Billing module ------------------------------
+
+model BillingSettings {
+  id       String @id @default(cuid())
+  tenantId String @unique
+
+  // Issuer (emisor)
+  legalName String?
+  taxId     String?
+  address   String?
+  city      String?
+  province  String?
+  zip       String?
+  country   String  @default("España")
+  email     String?
+  phone     String?
+  website   String?
+  iban      String?
+  logoUrl   String?
+
+  // Numbering & defaults
+  invoiceSeries     String  @default("F")
+  rectifyingSeries  String  @default("R")
+  quoteSeries       String  @default("P")
+  defaultVatRate    Float   @default(21)
+  defaultIrpfRate   Float   @default(0)
+  paymentTermsDays  Int     @default(30)
+  paymentMethod     String  @default("Transferencia bancaria")
+  invoiceFooter     String? @db.Text
+  quoteTerms        String? @db.Text
+  quoteValidityDays Int     @default(30)
+
+  // Default quote cover
+  coverTitle    String  @default("Propuesta comercial")
+  coverSubtitle String?
+  coverImageUrl String?
+  coverColor    String  @default("#2f6bff")
+  coverIntro    String? @db.Text
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Invoices and quotes share one table (kind = INVOICE | QUOTE).
+model Invoice {
+  id       String @id @default(cuid())
+  tenantId String
+  kind     String @default("INVOICE") // INVOICE, QUOTE
+  type     String @default("ORDINARY") // ORDINARY, RECTIFYING
+  // Invoice: DRAFT, ISSUED, PAID, CANCELLED · Quote: DRAFT, SENT, ACCEPTED, REJECTED, INVOICED
+  status   String @default("DRAFT")
+
+  series     String
+  year       Int?
+  number     Int?
+  fullNumber String?
+
+  issueDate  DateTime?
+  dueDate    DateTime?
+  validUntil DateTime?
+
+  companyId           String?
+  leadId              String?
+  rectifiesId         String?
+  rectificationReason String?
+  sourceQuoteId       String?
+
+  // Client snapshot
+  clientName     String?
+  clientTaxId    String?
+  clientAddress  String?
+  clientCity     String?
+  clientZip      String?
+  clientProvince String?
+  clientCountry  String?
+  clientEmail    String?
+
+  // Issuer snapshot (frozen when issued)
+  issuerName    String?
+  issuerTaxId   String?
+  issuerAddress String?
+  issuerEmail   String?
+  issuerPhone   String?
+  issuerIban    String?
+
+  currency      String    @default("EUR")
+  irpfRate      Float     @default(0)
+  subtotal      Float     @default(0)
+  discountTotal Float     @default(0)
+  taxBase       Float     @default(0)
+  vatTotal      Float     @default(0)
+  irpfTotal     Float     @default(0)
+  total         Float     @default(0)
+  paidAmount    Float     @default(0)
+  paidAt        DateTime?
+  paymentMethod String?
+
+  title         String?
+  notes         String? @db.Text
+  internalNotes String? @db.Text
+  terms         String? @db.Text
+
+  // Quote cover page
+  showCover     Boolean @default(true)
+  coverTitle    String?
+  coverSubtitle String?
+  coverImageUrl String?
+  coverColor    String?
+  coverIntro    String? @db.Text
+
+  // VeriFactu-style record chaining
+  hash         String?
+  previousHash String?
+
+  sentAt      DateTime?
+  createdById String?
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  company     Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  lead        Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  rectifies   Invoice?         @relation("Rectification", fields: [rectifiesId], references: [id], onDelete: SetNull)
+  rectifiedBy Invoice[]        @relation("Rectification")
+  lines       InvoiceLine[]
+  payments    InvoicePayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, series, year, number])
+  @@index([tenantId, kind, status])
+  @@index([tenantId, companyId])
+  @@index([tenantId, leadId])
+}
+
+model InvoiceLine {
+  id          String @id @default(cuid())
+  invoiceId   String
+  position    Int    @default(0)
+  description String @db.Text
+  quantity    Float  @default(1)
+  unitPrice   Float  @default(0)
+  discountPct Float  @default(0)
+  vatRate     Float  @default(21)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model InvoicePayment {
+  id        String   @id @default(cuid())
+  invoiceId String
+  amount    Float
+  date      DateTime
+  method    String?
+  notes     String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
 }

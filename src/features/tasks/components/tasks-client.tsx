@@ -6,14 +6,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { 
   Plus, 
   ListFilter, 
-  SlidersHorizontal, 
   LayoutGrid,
   Calendar,
   User as UserIcon,
   ArrowUpRight,
   MoreHorizontal,
   CheckSquare, 
-  ChevronDown,
   Trash2,
   Clock,
   ArrowDownUp,
@@ -37,23 +35,20 @@ import { Switch } from '@/components/ui/switch';
 
 import { createTask, updateTaskStatus, deleteTask } from '../actions';
 import { useTransition } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
 import { endOfWeek, isBefore, isToday, startOfDay } from 'date-fns';
+import type { MemberItem, TaskDTO } from '@/lib/queries';
+import { entityPath } from '@/lib/crm-client';
+import { dueLabel } from './task-utils';
 
-export interface TaskItem {
-  id: string;
-  title: string;
-  completed: boolean;
-  dueDate: string;
-  rawDueDate: string | null;
-  rawCreatedAt: string;
-  dueColor: string;
-  record: string;
-  assignee: { name: string; initials: string; avatar: string };
-}
+type TaskItem = TaskDTO;
 
 interface TasksClientProps {
-  initialTasks: TaskItem[];
+  initialTasks: TaskDTO[];
   tenantSlug: string;
+  members: MemberItem[];
+  currentUserId: string;
 }
 
 const ActiveCheck = () => (
@@ -63,10 +58,10 @@ const ActiveCheck = () => (
   </svg>
 );
 
-export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
+export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }: TasksClientProps) {
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
   const [isCreating, setIsCreating] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   // Settings states
   const [sortBy, setSortBy] = useState<"dueDate" | "assignee" | "createdAt">("dueDate");
@@ -100,31 +95,31 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
   }, [initialTasks]);
 
   const toggleTask = (id: string, currentlyCompleted: boolean) => {
-    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !currentlyCompleted } : t));
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: !currentlyCompleted } : t));
     
     startTransition(async () => {
       const result = await updateTaskStatus(tenantSlug, id, !currentlyCompleted);
-      if (result.error) {
-        setTasks(tasks.map(t => t.id === id ? { ...t, completed: currentlyCompleted } : t));
+      if ('error' in result) {
+        toast.error(result.error);
+        setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: currentlyCompleted } : t));
       }
     });
   };
 
-  const handleCreateTask = (title: string, createMore: boolean, assigneeId?: string, recordId?: string, recordType?: string, selectedDate?: Date) => {
-    const rawDueStr = selectedDate 
-        ? new Date(Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 12, 0, 0)).toISOString()
+  const handleCreateTask = (title: string, createMore: boolean, assigneeId?: string, recordId?: string, recordType?: string, selectedDate?: Date, recordName?: string) => {
+    const due = selectedDate 
+        ? new Date(Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 12, 0, 0))
         : null;
+    const member = members.find(m => m.id === (assigneeId || currentUserId));
 
     const optimisticTask: TaskItem = {
       id: `temp-${Date.now()}`,
       title,
       completed: false,
-      rawDueDate: rawDueStr,
-      rawCreatedAt: new Date().toISOString(),
-      dueDate: selectedDate ? new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(selectedDate) : "Sin fecha",
-      dueColor: selectedDate ? "text-foreground font-medium" : "text-muted-foreground",
-      record: recordId ? "Registro asignado" : "Ninguno",
-      assignee: assigneeId === "1" ? { name: "Luis S.", initials: "LS", avatar: "" } : { name: "Asignando...", initials: "...", avatar: "" }
+      dueDate: due ? due.toISOString() : null,
+      createdAt: new Date().toISOString(),
+      assignee: member ? { id: member.id, name: member.name, initials: member.initials, avatar: member.avatar } : null,
+      record: recordId && recordType && recordName ? { id: recordId, type: recordType as 'COMPANY' | 'PERSON' | 'LEAD', name: recordName } : null,
     };
     
     setTasks(prev => [optimisticTask, ...prev]);
@@ -134,27 +129,24 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
     }
 
     startTransition(async () => {
-      const safeAssigneeId = assigneeId && assigneeId.length > 10 ? assigneeId : null;
-      const safeRecordId = recordId && recordId.length > 10 ? recordId : null;
-      const safeDate = selectedDate 
-        ? new Date(Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 12, 0, 0)) 
-        : null;
-
-      const result = await createTask(tenantSlug, title, safeDate, safeAssigneeId, safeRecordId, recordType ?? null);
-      
-      if (result.error) {
+      const result = await createTask(tenantSlug, title, due ? due.toISOString() : null, assigneeId ?? null, recordId ?? null, recordType ?? null);
+      if ('error' in result) {
+        toast.error(result.error);
         setTasks(prev => prev.filter(t => t.id !== optimisticTask.id));
+      } else {
+        setTasks(prev => prev.map(t => t.id === optimisticTask.id ? { ...t, id: result.task.id } : t));
       }
     });
   };
 
   const handleDeleteTask = (id: string) => {
     const previousTasks = [...tasks];
-    setTasks(tasks.filter(t => t.id !== id));
+    setTasks(prev => prev.filter(t => t.id !== id));
     
     startTransition(async () => {
       const result = await deleteTask(tenantSlug, id);
-      if (result.error) {
+      if ('error' in result) {
+        toast.error(result.error);
         setTasks(previousTasks);
       }
     });
@@ -174,8 +166,8 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
         const lowerVal = f.value.toLowerCase();
         let taskValue = "";
         
-        if (f.field === "assignee") taskValue = t.assignee.name.toLowerCase();
-        else if (f.field === "record") taskValue = t.record.toLowerCase();
+        if (f.field === "assignee") taskValue = (t.assignee?.name ?? "").toLowerCase();
+        else if (f.field === "record") taskValue = (t.record?.name ?? "").toLowerCase();
         
         const isMatch = taskValue.includes(lowerVal);
         return f.operator === "is" ? isMatch : !isMatch;
@@ -189,14 +181,14 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
     let valB: string | number = 0;
     
     if (sortBy === "dueDate") {
-      valA = a.rawDueDate ? new Date(a.rawDueDate).getTime() : 9999999999999;
-      valB = b.rawDueDate ? new Date(b.rawDueDate).getTime() : 9999999999999;
+      valA = a.dueDate ? new Date(a.dueDate).getTime() : 9999999999999;
+      valB = b.dueDate ? new Date(b.dueDate).getTime() : 9999999999999;
     } else if (sortBy === "createdAt") {
-      valA = new Date(a.rawCreatedAt).getTime();
-      valB = new Date(b.rawCreatedAt).getTime();
+      valA = new Date(a.createdAt).getTime();
+      valB = new Date(b.createdAt).getTime();
     } else if (sortBy === "assignee") {
-      valA = a.assignee.name.toLowerCase();
-      valB = b.assignee.name.toLowerCase();
+      valA = (a.assignee?.name ?? "").toLowerCase();
+      valB = (b.assignee?.name ?? "").toLowerCase();
     }
 
     if (valA < valB) return sortOrder === "asc" ? -1 : 1;
@@ -212,16 +204,19 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
     const thisWeek: TaskItem[] = [];
     const upcoming: TaskItem[] = [];
     const noDate: TaskItem[] = [];
+    const done: TaskItem[] = [];
 
     const now = new Date();
     // Week starts on Monday = 1
     const endOfCurrentWeek = endOfWeek(now, { weekStartsOn: 1 });
 
     processed.forEach(task => {
-      if (!task.rawDueDate) {
+      if (task.completed) {
+        done.push(task);
+      } else if (!task.dueDate) {
         noDate.push(task);
       } else {
-        const dd = startOfDay(new Date(task.rawDueDate));
+        const dd = startOfDay(new Date(task.dueDate));
         if (isBefore(dd, startOfDay(now)) || isToday(dd)) {
           pastAndToday.push(task);
         } else if (isBefore(dd, endOfCurrentWeek) || dd.getTime() === startOfDay(endOfCurrentWeek).getTime()) {
@@ -232,58 +227,68 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
       }
     });
 
-    if (pastAndToday.length > 0) groupedTasks.push({ id: 'today', label: 'Hoy', items: pastAndToday });
+    if (pastAndToday.length > 0) groupedTasks.push({ id: 'today', label: 'Hoy y atrasadas', items: pastAndToday });
     if (thisWeek.length > 0) groupedTasks.push({ id: 'week', label: 'Esta semana', items: thisWeek });
     if (upcoming.length > 0) groupedTasks.push({ id: 'upcoming', label: 'Próximas', items: upcoming });
     if (noDate.length > 0) groupedTasks.push({ id: 'nodate', label: 'Sin fecha', items: noDate });
+    if (done.length > 0) groupedTasks.push({ id: 'done', label: 'Completadas', items: done });
   } else if (groupBy === "assignee") {
     const g: Record<string, TaskItem[]> = {};
     processed.forEach(t => {
-      const name = t.assignee.name || "Sin asignar";
+      const name = t.assignee?.name || "Sin asignar";
       if (!g[name]) g[name] = [];
       g[name].push(t);
     });
     groupedTasks = Object.keys(g).sort().map(k => ({ id: k, label: k, items: g[k] }));
   } else if (groupBy === "createdAt") {
-    groupedTasks = [{ id: 'all', label: 'Todas las tareas', items: processed }]; // Simplified, ideally group by month
+    const g: Record<string, TaskItem[]> = {};
+    processed.forEach(t => {
+      const key = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(new Date(t.createdAt));
+      (g[key] ??= []).push(t);
+    });
+    groupedTasks = Object.keys(g).map(k => ({ id: k, label: k.charAt(0).toUpperCase() + k.slice(1), items: g[k] }));
   } else {
     groupedTasks = [{ id: 'all', label: '', items: processed }]; // No grouping label
   }
 
-  const TaskRow = ({ task }: { task: TaskItem }) => (
+  const TaskRow = ({ task }: { task: TaskItem }) => {
+    const due = dueLabel(task.dueDate, task.completed);
+    return (
     <div 
-      className={`group grid grid-cols-[auto_1fr_150px_150px_150px_40px] gap-2 md:gap-4 items-center px-6 py-2.5 hover:bg-muted/30 transition-colors ${task.completed ? 'opacity-60' : ''}`}
+      className={`group grid grid-cols-[auto_1fr_150px_180px_160px_40px] gap-2 md:gap-4 items-center px-6 py-2.5 hover:bg-muted/30 transition-colors ${task.completed ? 'opacity-60' : ''}`}
     >
       <div className="w-[20px] flex justify-center">
         <Checkbox 
           checked={task.completed} 
           onCheckedChange={() => toggleTask(task.id, task.completed)}
-          disabled={isPending && task.id.startsWith('temp-')}
+          disabled={task.id.startsWith('temp-')}
           className="rounded-full h-4 w-4 border-border/70 data-[state=checked]:bg-muted-foreground data-[state=checked]:border-foreground data-[state=checked]:text-background shadow-none" 
         />
       </div>
       <div className={`text-[13px] truncate font-medium ${task.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
         {task.title}
       </div>
-      <div className={`text-[13px] font-medium ${task.completed ? 'text-muted-foreground' : task.dueColor}`}>
-        {task.dueDate}
+      <div className={`text-[13px] font-medium ${task.completed ? 'text-muted-foreground' : due.className}`}>
+        {due.label}
       </div>
-      <div className="text-[13px] text-muted-foreground hover:text-foreground cursor-pointer truncate">
-        {task.record !== "Ninguno" ? (
-          <div className="flex items-center gap-1.5">
+      <div className="text-[13px] text-muted-foreground truncate">
+        {task.record ? (
+          <Link href={entityPath(tenantSlug, task.record.type, task.record.id)} className="flex items-center gap-1.5 hover:text-foreground">
             <div className="flex bg-muted-foreground/10 text-muted-foreground p-[2px] rounded-[3px]"><ArrowUpRight size={10} /></div>
-            {task.record}
-          </div>
-        ) : ""}
+            <span className="truncate">{task.record.name}</span>
+          </Link>
+        ) : <span className="text-muted-foreground/50">—</span>}
       </div>
-      <div className="flex flex-row items-center gap-2">
-        <div className="flex items-center gap-1.5 bg-muted/50 border border-border/50 px-1.5 py-0.5 rounded-full">
+      <div className="flex flex-row items-center gap-2 min-w-0">
+        {task.assignee ? (
+        <div className="flex items-center gap-1.5 bg-muted/50 border border-border/50 px-1.5 py-0.5 rounded-full min-w-0">
           <Avatar className="h-[14px] w-[14px] rounded-full shrink-0">
-            <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
+            {task.assignee.avatar && <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />}
             <AvatarFallback className="text-[7px] bg-[#00a4ef] text-white font-bold">{task.assignee.initials}</AvatarFallback>
           </Avatar>
-          <span className="text-xs text-muted-foreground font-medium truncate pr-1">{task.assignee.name}</span>
+          <span className="text-xs text-muted-foreground font-medium truncate pr-1">{task.assignee.id === currentUserId ? 'Tú' : task.assignee.name}</span>
         </div>
+        ) : <span className="text-xs text-muted-foreground/60">Sin asignar</span>}
       </div>
       <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity">
         <DropdownMenu>
@@ -302,7 +307,8 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
         </DropdownMenu>
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -321,7 +327,7 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
             
             {/* SORTING MENU (Attio Style) */}
             <DropdownMenu>
-              <DropdownMenuTrigger render={
+              <DropdownMenuTrigger nativeButton={false} render={
                 <div role="button" tabIndex={0} className="inline-flex cursor-pointer items-center justify-center h-8 gap-2 bg-muted/30 shadow-sm border border-border/60 text-xs text-muted-foreground font-medium rounded-md px-3 hover:bg-muted/50">
                   <ArrowDownUp size={14} />
                   Ordenado por <span className="text-foreground font-medium flex items-center gap-1">
@@ -357,7 +363,7 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
             </DropdownMenu>
 
             <DropdownMenu>
-              <DropdownMenuTrigger render={
+              <DropdownMenuTrigger nativeButton={false} render={
                 <div role="button" tabIndex={0} className="inline-flex cursor-pointer items-center justify-center h-8 gap-2 bg-muted/30 shadow-sm border border-border/60 text-xs text-muted-foreground font-medium rounded-md px-3 hover:bg-muted/50">
                   <ListFilter size={14} />
                   Filtros
@@ -388,7 +394,7 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
 
                     {/* Operator Select */}
                     <DropdownMenu>
-                      <DropdownMenuTrigger render={
+                      <DropdownMenuTrigger nativeButton={false} render={
                         <div role="button" tabIndex={0} className={`flex items-center px-2.5 h-full cursor-pointer hover:bg-muted/30 ${!f.operator ? "text-muted-foreground" : "text-foreground font-medium"}`}>
                           {f.operator === "is" ? "es" : f.operator === "is_not" ? "no es" : "Select condition"}
                         </div>
@@ -424,7 +430,7 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
                 ))}
                 
                 <DropdownMenu>
-                  <DropdownMenuTrigger render={
+                  <DropdownMenuTrigger nativeButton={false} render={
                     <div role="button" tabIndex={0} className="flex items-center justify-center h-8 w-8 rounded-md border border-dashed border-border/60 hover:bg-muted/50 cursor-pointer text-muted-foreground">
                       <Plus size={14} />
                     </div>
@@ -447,7 +453,7 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
             
             {/* VIEW SETTINGS (Attio Style) */}
             <DropdownMenu>
-              <DropdownMenuTrigger render={
+              <DropdownMenuTrigger nativeButton={false} render={
                 <div role="button" tabIndex={0} className="inline-flex cursor-pointer items-center justify-center h-8 gap-2 text-xs text-muted-foreground font-medium rounded-md px-3 bg-muted/30 shadow-sm border border-border/60 hover:bg-muted/50">
                   <LayoutGrid size={14} className="text-muted-foreground" />
                   Vista
@@ -511,7 +517,7 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
       {/* Main Table Area */}
       <div className="flex-1 overflow-auto bg-background">
         {/* Table Header */}
-        <div className="grid grid-cols-[auto_1fr_150px_150px_150px_40px] gap-2 md:gap-4 items-center px-6 py-2 border-b border-border/40 bg-muted/10 text-xs font-semibold text-muted-foreground sticky top-0 z-10">
+        <div className="grid grid-cols-[auto_1fr_150px_180px_160px_40px] gap-2 md:gap-4 items-center px-6 py-2 border-b border-border/40 bg-muted/10 text-xs font-semibold text-muted-foreground sticky top-0 z-10">
           <div className="w-[20px]"></div>
           <div>TAREA</div>
           <div className="flex items-center gap-1.5"><Calendar size={12} /> Vencimiento</div>
@@ -524,6 +530,9 @@ export function TasksClient({ initialTasks, tenantSlug }: TasksClientProps) {
         {isCreating && (
           <div className="px-4 py-3 bg-muted/10 border-b border-border/40">
             <InlineTaskCreator 
+              tenantSlug={tenantSlug}
+              members={members}
+              currentUserId={currentUserId}
               onClose={() => setIsCreating(false)} 
               onSave={handleCreateTask} 
             />

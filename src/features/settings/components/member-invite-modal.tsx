@@ -1,24 +1,46 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import type { Role } from '@prisma/client';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
-import { Building2, Users, Target, CheckSquare, Shield, ShieldAlert, ArrowRight, Save, Loader2, ArrowLeft } from 'lucide-react';
+import { Building2, Users, Target, CheckSquare, Shield, ShieldAlert, ArrowRight, Save, Loader2, ArrowLeft, Crown, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { inviteMemberAction, updateMemberPermissionsAction, type MemberPermissionsPayload } from '../members.actions';
+import { inviteMemberAction, updateMemberPermissionsAction } from '../members.actions';
+// Type-only import: erased at build time, so no server code reaches the client bundle.
+import type { MemberPermissionsPayload } from '@/features/auth/server/invites';
+
+export const ROLE_LABELS: Record<Role, string> = {
+  OWNER: 'Propietario',
+  ADMIN: 'Administrador',
+  MANAGER: 'Manager',
+  MEMBER: 'Miembro',
+  READ_ONLY: 'Solo lectura',
+};
+
+const ROLE_OPTIONS: { role: Role; title: string; description: string; icon: React.ElementType }[] = [
+  { role: 'OWNER', title: 'Propietario', description: 'Control total, incluida la facturación y la gestión de otros propietarios.', icon: Crown },
+  { role: 'ADMIN', title: 'Administrador', description: 'Acceso total a los ajustes de la organización y a todos los registros del CRM sin restricciones.', icon: ShieldAlert },
+  { role: 'MANAGER', title: 'Manager', description: 'Miembro con permisos configurables.', icon: Shield },
+  { role: 'MEMBER', title: 'Miembro estándar', description: 'Configura qué secciones del CRM puede ver y qué puede hacer con los registros.', icon: Shield },
+  { role: 'READ_ONLY', title: 'Solo lectura', description: 'Puede consultar las secciones permitidas, pero no crear, editar ni borrar.', icon: Eye },
+];
+
+const isAdminRole = (r: Role) => r === 'OWNER' || r === 'ADMIN';
 
 interface MemberModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tenantSlug: string;
   mode: 'INVITE' | 'EDIT';
+  /** Only owners may grant the OWNER role. */
+  canGrantOwner?: boolean;
   membershipId?: string;
   initialEmail?: string;
-  initialRole?: "ADMIN" | "MEMBER";
+  initialRole?: Role;
   initialPermissions?: MemberPermissionsPayload;
 }
 
@@ -34,39 +56,37 @@ const defaultPermissions: MemberPermissionsPayload = {
   canExport: false,
 };
 
-export function MemberInviteModal({ 
-  open, 
-  onOpenChange, 
-  tenantSlug, 
+export function MemberInviteModal({
+  open,
+  onOpenChange,
+  tenantSlug,
   mode,
+  canGrantOwner = false,
   membershipId,
   initialEmail = "",
   initialRole = "MEMBER",
   initialPermissions = defaultPermissions
 }: MemberModalProps) {
+  // The parent mounts this component only while open, so initial state is enough.
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState(initialEmail);
-  const [role, setRole] = useState<"ADMIN" | "MEMBER">(initialRole);
+  const [role, setRole] = useState<Role>(initialRole);
   const [perms, setPerms] = useState<MemberPermissionsPayload>(initialPermissions);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Reset form when modal closes/opens
-  React.useEffect(() => {
-    if (open) {
-      setStep(1);
-      setEmail(initialEmail);
-      setRole(initialRole);
-      setPerms(initialPermissions);
-    }
-  }, [open, initialEmail, initialRole, initialPermissions]);
+  const roleOptions = ROLE_OPTIONS.filter((o) => {
+    if (o.role === 'OWNER') return mode === 'EDIT' && (canGrantOwner || initialRole === 'OWNER');
+    if (o.role === 'MANAGER') return initialRole === 'MANAGER';
+    return true;
+  });
 
   const handleNext = () => {
-    if (mode === 'INVITE' && !email.includes('@')) {
-      toast.error('Por favor introduce un email válido');
+    if (mode === 'INVITE' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.error('Introduce un email válido');
       return;
     }
-    // Si es ADMIN, lo creamos/guardamos directamente porque tiene control total
-    if (role === 'ADMIN') {
+    // Owners/admins have full access: no permissions step.
+    if (isAdminRole(role)) {
       submitData();
     } else {
       setStep(2);
@@ -75,24 +95,29 @@ export function MemberInviteModal({
 
   const submitData = async () => {
     if (mode === 'INVITE' && !email.trim()) return;
+    if (mode === 'EDIT' && !membershipId) return;
     setIsSubmitting(true);
-    
-    let result;
-    if (mode === 'INVITE') {
-      result = await inviteMemberAction(tenantSlug, email, role, perms);
-    } else {
-      if (!membershipId) return;
-      result = await updateMemberPermissionsAction(tenantSlug, membershipId, role, perms);
-    }
+
+    const result = mode === 'INVITE'
+      ? await inviteMemberAction(tenantSlug, email.trim(), role, perms)
+      : await updateMemberPermissionsAction(tenantSlug, membershipId!, role, perms);
 
     setIsSubmitting(false);
 
-    if (result?.error) {
+    if ("error" in result) {
       toast.error(result.error);
-    } else {
-      toast.success(mode === 'INVITE' ? "Invitación enviada por email." : "Permisos actualizados.");
-      onOpenChange(false);
+      return;
     }
+    if (mode === 'INVITE') {
+      if ("emailSent" in result && result.emailSent === false) {
+        toast.success("Invitación creada. No se pudo enviar el email; puedes reenviarla más tarde.");
+      } else {
+        toast.success("Invitación enviada por email.");
+      }
+    } else {
+      toast.success("Permisos actualizados.");
+    }
+    onOpenChange(false);
   };
 
   return (
@@ -123,33 +148,26 @@ export function MemberInviteModal({
               <div className="flex flex-col gap-3">
                 <label className="text-xs font-semibold text-muted-foreground">Rol en la organización</label>
                 
-                <div 
-                  onClick={() => setRole('ADMIN')}
-                  className={`flex items-start gap-3 p-4 rounded-xl border ${role === 'ADMIN' ? 'border-[#2f6bff] bg-[#2f6bff]/5' : 'border-border/60 hover:bg-muted/30'} cursor-pointer transition-colors`}
-                >
-                  <ShieldAlert className={role === 'ADMIN' ? 'text-[#2f6bff]' : 'text-muted-foreground'} size={20} />
-                  <div className="flex flex-col flex-1">
-                    <span className="text-sm font-semibold text-foreground">Administrador</span>
-                    <span className="text-xs text-muted-foreground mt-0.5">Acceso total a los ajustes de la organización, facturación y a todos los registros del CRM sin restricciones.</span>
+                {roleOptions.map(({ role: r, title, description, icon: Icon }) => (
+                  <div
+                    key={r}
+                    role="radio"
+                    aria-checked={role === r}
+                    tabIndex={0}
+                    onClick={() => setRole(r)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setRole(r); } }}
+                    className={`flex items-start gap-3 p-4 rounded-xl border ${role === r ? 'border-[#2f6bff] bg-[#2f6bff]/5' : 'border-border/60 hover:bg-muted/30'} cursor-pointer transition-colors`}
+                  >
+                    <Icon className={role === r ? 'text-[#2f6bff]' : 'text-muted-foreground'} size={20} />
+                    <div className="flex flex-col flex-1">
+                      <span className="text-sm font-semibold text-foreground">{title}</span>
+                      <span className="text-xs text-muted-foreground mt-0.5">{description}</span>
+                    </div>
+                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center mt-0.5 ${role === r ? 'border-[#2f6bff]' : 'border-muted-foreground/30'}`}>
+                      {role === r && <div className="w-2 h-2 rounded-full bg-[#2f6bff]" />}
+                    </div>
                   </div>
-                  <div className={`w-4 h-4 rounded-full border flex items-center justify-center mt-0.5 ${role === 'ADMIN' ? 'border-[#2f6bff]' : 'border-muted-foreground/30'}`}>
-                    {role === 'ADMIN' && <div className="w-2 h-2 rounded-full bg-[#2f6bff]" />}
-                  </div>
-                </div>
-
-                <div 
-                  onClick={() => setRole('MEMBER')}
-                  className={`flex items-start gap-3 p-4 rounded-xl border ${role === 'MEMBER' ? 'border-[#2f6bff] bg-[#2f6bff]/5' : 'border-border/60 hover:bg-muted/30'} cursor-pointer transition-colors`}
-                >
-                  <Shield className={role === 'MEMBER' ? 'text-[#2f6bff]' : 'text-muted-foreground'} size={20} />
-                  <div className="flex flex-col flex-1">
-                    <span className="text-sm font-semibold text-foreground">Miembro Estándar</span>
-                    <span className="text-xs text-muted-foreground mt-0.5">Permite configurar granularmente qué secciones del CRM puede ver y si puede alterar registros de otros.</span>
-                  </div>
-                  <div className={`w-4 h-4 rounded-full border flex items-center justify-center mt-0.5 ${role === 'MEMBER' ? 'border-[#2f6bff]' : 'border-muted-foreground/30'}`}>
-                    {role === 'MEMBER' && <div className="w-2 h-2 rounded-full bg-[#2f6bff]" />}
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
 
@@ -159,9 +177,9 @@ export function MemberInviteModal({
                 disabled={isSubmitting || (mode==='INVITE' && !email)}
                 className="bg-[#2f6bff] hover:bg-[#1a55e8] text-white shadow-sm gap-2"
               >
-                {isSubmitting && role==='ADMIN' ? <Loader2 size={16} className="animate-spin" /> : null}
-                {role === 'ADMIN' ? (mode === 'INVITE' ? 'Enviar Invitación' : 'Guardar') : 'Continuar a Permisos'}
-                {role === 'MEMBER' && <ArrowRight size={16} />}
+                {isSubmitting && isAdminRole(role) ? <Loader2 size={16} className="animate-spin" /> : null}
+                {isAdminRole(role) ? (mode === 'INVITE' ? 'Enviar invitación' : 'Guardar') : 'Continuar a permisos'}
+                {!isAdminRole(role) && <ArrowRight size={16} />}
               </Button>
             </div>
           </div>
@@ -177,7 +195,7 @@ export function MemberInviteModal({
                 <ArrowLeft size={18} />
               </button>
               <div className="flex flex-col">
-                <DialogTitle className="text-lg font-semibold">Configurar Permisos</DialogTitle>
+                <DialogTitle className="text-lg font-semibold">Configurar permisos</DialogTitle>
                 <span className="text-xs text-muted-foreground">{email || "Miembro"}</span>
               </div>
             </div>
@@ -249,6 +267,7 @@ export function MemberInviteModal({
               </div>
 
               {/* Acciones Operativas */}
+              {role !== 'READ_ONLY' && (
               <div className="flex flex-col gap-4">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">Derechos sobre registros</h3>
@@ -274,6 +293,7 @@ export function MemberInviteModal({
                   </label>
                 </div>
               </div>
+              )}
 
             </div>
 
@@ -285,7 +305,7 @@ export function MemberInviteModal({
                 className="bg-[#2f6bff] hover:bg-[#1a55e8] text-white shadow-sm gap-2 w-[160px]"
               >
                 {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                {mode === 'INVITE' ? 'Finalizar Invitación' : 'Guardar Todo'}
+                {mode === 'INVITE' ? 'Enviar invitación' : 'Guardar cambios'}
               </Button>
             </div>
           </div>

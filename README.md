@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NotiCRM
 
-## Getting Started
+CRM multi-tenant para equipos comerciales: empresas, personas, oportunidades con pipeline, tareas, notas, emails, informes, asistente de IA (Claude, ChatGPT o Gemini) y módulo de facturación para España.
 
-First, run the development server:
+Stack: Next.js 16 (App Router, Turbopack) · React 19 · Prisma 5 + PostgreSQL (Supabase) · NextAuth v5 (credenciales, JWT) · Tailwind 4 + Base UI · Resend · Stripe · S3.
+
+## Puesta en marcha
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env      # rellena las variables (ver abajo)
+npm run db:push           # crea/actualiza las tablas
+npm run seed              # workspace "acme-corp" + usuario admin@acmecorp.com / admin123
+npm run seed:demo         # datos de ejemplo (empresas, personas, oportunidades, tareas…)
+npm run dev               # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run seed:demo:reset` borra los datos CRM de `acme-corp` y vuelve a generar la demo.
+Usuarios demo: `admin@acmecorp.com`, `laura@acmecorp.com`, `javier@acmecorp.com` (contraseña `admin123`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Variables de entorno
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Uso |
+| --- | --- |
+| `DATABASE_URL` | Conexión de la app. En Supabase usa el **transaction pooler** (puerto 6543) con `?pgbouncer=true&connection_limit=1` en producción (Vercel). |
+| `DIRECT_URL` | Conexión directa para `prisma db push` / migraciones (session pooler, puerto 5432). |
+| `AUTH_SECRET` | Secreto de NextAuth. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Envío de invitaciones, recuperación de contraseña y emails a contactos. Sin clave, los enlaces se registran en el log del servidor. |
+| `NEXT_PUBLIC_APP_URL` | URL pública (para enlaces en emails) si no se puede deducir de la petición. |
+| `S3_*` | Subida de avatares y logos (`S3_PUBLIC_ENDPOINT`, `S3_INTERNAL_ENDPOINT`, `S3_BUCKET_NAME`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`). |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Suscripciones. Opcional: sin ellas los planes se muestran con el pago desactivado. |
 
-## Learn More
+Las claves de IA (Anthropic, OpenAI, Gemini) **no** van en variables de entorno: cada workspace configura la suya en *Ajustes → Inteligencia artificial*.
 
-To learn more about Next.js, take a look at the following resources:
+## Estructura
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `src/app/(app)/[tenantSlug]/…` — aplicación (layout con barra lateral y buscador ⌘K).
+- `src/app/(auth)/…`, `src/app/onboarding` — login, registro, invitaciones, recuperación de contraseña, alta de workspace.
+- `src/features/<dominio>/` — acciones de servidor y componentes por dominio (records, companies, people, leads, tasks, emails, ai, invoicing, reports, settings…).
+- `src/features/records/` — sistema común de fichas: atributos editables en línea (`fields.ts`), notas, tareas, timeline, tabla con filtros e importación/exportación CSV.
+- `src/lib/tenant.ts` — contexto de workspace y permisos. **Toda** acción de servidor usa `requireActionContext` y toda página `requirePageContext`.
+- `src/lib/prisma.ts` — cliente Prisma compartido (no crear `new PrismaClient()` en otros sitios).
+- `src/proxy.ts` — protección de rutas (antes `middleware.ts`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Permisos
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Roles: Propietario, Administrador, Manager, Miembro, Solo lectura. Por miembro se puede limitar el acceso a secciones (empresas, personas, oportunidades, tareas), la visibilidad (todo o solo sus registros) y las operaciones (crear, editar, borrar, exportar).

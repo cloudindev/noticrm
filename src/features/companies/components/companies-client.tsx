@@ -1,150 +1,193 @@
 "use client";
 
-import React, { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Plus, Search, Filter, Building2, User as UserIcon } from 'lucide-react';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { CompanyCreatorModal } from './company-creator-modal';
-import { useRouter } from 'next/navigation';
+import React, { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Building2, Calendar, Globe, Hash, MapPin, Text, User, Users, Target, Euro, Tag, Factory } from "lucide-react";
+import { RecordTable, type Column } from "@/features/records/components/record-table";
+import { COMPANY_STATUS } from "@/features/records/fields";
+import { formatMoney } from "@/lib/crm-client";
+import type { Permissions } from "@/lib/tenant";
+import { CompanyCreatorModal } from "./company-creator-modal";
 
-export interface CompanyListDTO {
+export type CompanyRow = {
   id: string;
   name: string;
-  sector: string;
-  website: string;
-  owner: string;
+  logoUrl: string | null;
   entityType: string;
-  logoUrl?: string | null;
-}
+  description: string | null;
+  status: string;
+  sector: string | null;
+  website: string | null;
+  country: string | null;
+  city: string | null;
+  foundationYear: number | null;
+  employeeCount: string | null;
+  owner: string | null;
+  peopleCount: number;
+  openLeads: number;
+  pipeline: number;
+  createdAt: string;
+};
 
-interface CompaniesClientProps {
-  initialCompanies: CompanyListDTO[];
-  tenantSlug: string;
-}
-
-export function CompaniesClient({ initialCompanies, tenantSlug }: CompaniesClientProps) {
-  const router = useRouter();
-  const [isCreatorOpen, setIsCreatorOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-
-  const filteredCompanies = initialCompanies.filter(c => 
-    c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    c.website.toLowerCase().includes(searchTerm.toLowerCase())
+export function CompanyLogo({ name, logoUrl, size = 20 }: { name: string; logoUrl: string | null; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
+  // The image may fail before hydration (onError never fires then): check once mounted.
+  useEffect(() => {
+    const img = ref.current;
+    if (img && img.complete && img.naturalWidth === 0) setBroken(true);
+  }, [logoUrl]);
+  if (logoUrl && !broken)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        ref={ref}
+        src={logoUrl}
+        alt=""
+        width={size}
+        height={size}
+        onError={() => setBroken(true)}
+        className="rounded-[5px] object-cover shrink-0 border border-border/40 bg-white"
+        style={{ width: size, height: size }}
+      />
+    );
+  return (
+    <span
+      className="flex items-center justify-center rounded-[5px] bg-[#2f6bff]/10 text-[#2f6bff] font-semibold shrink-0"
+      style={{ width: size, height: size, fontSize: size * 0.5 }}
+    >
+      {name.charAt(0).toUpperCase()}
+    </span>
   );
+}
+
+const statusLabel = (s: string) => COMPANY_STATUS.find((x) => x.value === s)?.label ?? s;
+
+export function CompaniesClient({ rows, tenantSlug, permissions }: { rows: CompanyRow[]; tenantSlug: string; permissions: Permissions }) {
+  const router = useRouter();
+  const [creatorOpen, setCreatorOpen] = useState(false);
+
+  const columns: Column<CompanyRow>[] = [
+    {
+      key: "name",
+      label: "Empresa",
+      icon: <Building2 size={13} />,
+      width: 240,
+      value: (r) => r.name,
+      render: (r) => (
+        <span className="flex items-center gap-2.5 min-w-0">
+          <CompanyLogo name={r.name} logoUrl={r.logoUrl} />
+          <span className="truncate">{r.name}</span>
+        </span>
+      ),
+    },
+    { key: "description", label: "Descripción", icon: <Text size={13} />, width: 300, value: (r) => r.description },
+    {
+      key: "status",
+      label: "Estado",
+      icon: <Tag size={13} />,
+      width: 130,
+      filter: "select",
+      value: (r) => statusLabel(r.status),
+      render: (r) => (
+        <span className="inline-flex rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium border border-border/50">{statusLabel(r.status)}</span>
+      ),
+    },
+    { key: "sector", label: "Sector", icon: <Factory size={13} />, width: 150, filter: "select", value: (r) => r.sector },
+    {
+      key: "website",
+      label: "Web",
+      icon: <Globe size={13} />,
+      width: 180,
+      value: (r) => r.website?.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? null,
+      render: (r) =>
+        r.website ? (
+          <a
+            href={r.website}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="text-[#2f6bff] hover:underline"
+          >
+            {r.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+          </a>
+        ) : (
+          <span className="text-muted-foreground/40">—</span>
+        ),
+    },
+    { key: "country", label: "País", icon: <MapPin size={13} />, width: 140, filter: "select", value: (r) => r.country },
+    { key: "city", label: "Ciudad", icon: <MapPin size={13} />, width: 130, filter: "select", value: (r) => r.city },
+    { key: "foundationYear", label: "Fundación", icon: <Calendar size={13} />, width: 110, align: "right", value: (r) => r.foundationYear },
+    { key: "employeeCount", label: "Empleados", icon: <Users size={13} />, width: 110, filter: "select", value: (r) => r.employeeCount },
+    { key: "owner", label: "Responsable", icon: <User size={13} />, width: 150, filter: "select", value: (r) => r.owner },
+    { key: "peopleCount", label: "Contactos", icon: <Hash size={13} />, width: 100, align: "right", filter: "none", value: (r) => r.peopleCount },
+    { key: "openLeads", label: "Oport. abiertas", icon: <Target size={13} />, width: 130, align: "right", filter: "none", value: (r) => r.openLeads },
+    {
+      key: "pipeline",
+      label: "Pipeline",
+      icon: <Euro size={13} />,
+      width: 130,
+      align: "right",
+      filter: "none",
+      value: (r) => r.pipeline,
+      render: (r) => (r.pipeline ? formatMoney(r.pipeline) : <span className="text-muted-foreground/40">—</span>),
+    },
+    {
+      key: "createdAt",
+      label: "Creada",
+      icon: <Calendar size={13} />,
+      width: 120,
+      filter: "none",
+      hidden: true,
+      value: (r) => r.createdAt.slice(0, 10),
+    },
+  ];
 
   return (
-    <div className="flex h-full flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-border/40 px-6 py-3 shrink-0 bg-background">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2f6bff] text-white shadow-sm">
+    <>
+      <RecordTable
+        tenantSlug={tenantSlug}
+        entityType="COMPANY"
+        title="Empresas"
+        icon={
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2f6bff] text-white">
             <Building2 size={14} strokeWidth={2.5} />
-          </div>
-          <h1 className="text-sm font-semibold tracking-tight">Empresas</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => setIsCreatorOpen(true)} className="bg-[#2f6bff] hover:bg-[#1a55e8] h-8 text-white shadow-sm font-medium">
-            <Plus size={16} className="mr-1.5" />
-            Nuevo Registro
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-3 px-6 py-3 border-b border-border/20 bg-background shrink-0">
-        <div className="relative max-w-sm flex-1">
-          <Search className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
-          <Input 
-            placeholder="Buscar registros..." 
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="h-8 pl-8 text-sm shadow-sm bg-background border-border/60 focus-visible:ring-1" 
-          />
-        </div>
-        <Button variant="outline" size="sm" className="gap-2 h-8 bg-background text-xs font-semibold shadow-sm border-border/60">
-          <Filter size={14} />
-          Filtros
-        </Button>
-      </div>
-
-      <div className="bg-background flex-1 overflow-auto">
-        <Table>
-          <TableHeader className="bg-muted/10 sticky top-0 z-10 border-b border-border/40">
-            <TableRow className="border-none hover:bg-transparent">
-              <TableHead className="w-[300px] h-9 text-xs font-semibold pl-6">NOMBRE</TableHead>
-              <TableHead className="h-9 text-xs font-semibold">TIPO</TableHead>
-              <TableHead className="h-9 text-xs font-semibold">SECTOR</TableHead>
-              <TableHead className="h-9 text-xs font-semibold">SITIO WEB</TableHead>
-              <TableHead className="h-9 text-xs font-semibold pr-6">PROPIETARIO</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredCompanies.map((company) => (
-              <TableRow 
-                key={company.id} 
-                className="cursor-pointer border-border/30 hover:bg-muted/30 transition-colors group"
-                onClick={() => router.push(`/${tenantSlug}/companies/${company.id}`)}
-              >
-                <TableCell className="font-medium pl-6 py-2.5 text-[13px]">
-                  <div className="flex items-center gap-3">
-                    <div className="w-6 h-6 rounded-md bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border/50 group-hover:bg-background transition-colors">
-                      {company.logoUrl ? (
-                        <img src={company.logoUrl} alt={company.name} className="w-full h-full object-cover" />
-                      ) : (
-                        company.entityType === 'COMPANY' ? <Building2 size={12} className="text-muted-foreground" /> : <UserIcon size={12} className="text-muted-foreground" />
-                      )}
-                    </div>
-                    {company.name}
-                  </div>
-                </TableCell>
-                <TableCell className="text-muted-foreground py-2.5">
-                  <div className="flex items-center gap-1.5 text-xs">
-                    {company.entityType === 'COMPANY' ? <Building2 size={12}/> : <UserIcon size={12}/>}
-                    {company.entityType === 'COMPANY' ? 'Empresa' : 'Persona'}
-                  </div>
-                </TableCell>
-                <TableCell className="text-muted-foreground py-2.5 text-[13px]">{company.sector}</TableCell>
-                <TableCell className="py-2.5">
-                  {company.website !== "-" ? (
-                    <a href={company.website.startsWith('http') ? company.website : `https://${company.website}`} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-[#2f6bff] text-[13px] hover:underline" onClick={e => e.stopPropagation()}>
-                      {company.website}
-                    </a>
-                  ) : <span className="text-muted-foreground/50">-</span>}
-                </TableCell>
-                <TableCell className="py-2.5 pr-6">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-5 w-5 items-center justify-center rounded-full bg-[#2f6bff]/10 text-[9px] font-medium text-[#2f6bff]">
-                      {company.owner.charAt(0)}
-                    </div>
-                    <span className="text-[13px] text-muted-foreground">{company.owner}</span>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-            {filteredCompanies.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                  No se encontraron resultados.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      <CompanyCreatorModal 
-        open={isCreatorOpen} 
-        onOpenChange={setIsCreatorOpen} 
-        tenantSlug={tenantSlug} 
+          </span>
+        }
+        rows={rows}
+        columns={columns}
+        rowHref={(r) => `/${tenantSlug}/companies/${r.id}`}
+        onCreate={() => setCreatorOpen(true)}
+        createLabel="Nueva empresa"
+        canCreate={permissions.canCreate}
+        canDelete={permissions.canDelete}
+        canExport={permissions.canExport}
+        exportName="empresas"
+        emptyState={<EmptyState onCreate={permissions.canCreate ? () => setCreatorOpen(true) : undefined} />}
+      />
+      <CompanyCreatorModal
+        open={creatorOpen}
+        onOpenChange={setCreatorOpen}
+        tenantSlug={tenantSlug}
         onSuccess={() => router.refresh()}
       />
+    </>
+  );
+}
+
+function EmptyState({ onCreate }: { onCreate?: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center h-full py-24 text-center">
+      <div className="h-12 w-12 rounded-xl bg-[#2f6bff]/10 text-[#2f6bff] flex items-center justify-center mb-4">
+        <Building2 size={22} />
+      </div>
+      <h3 className="font-semibold">Aún no hay empresas</h3>
+      <p className="text-sm text-muted-foreground mt-1 max-w-sm">Crea tu primera empresa o importa un CSV con tus clientes actuales.</p>
+      {onCreate && (
+        <button type="button" onClick={onCreate} className="mt-4 text-sm font-medium text-[#2f6bff] hover:underline">
+          Crear empresa
+        </button>
+      )}
     </div>
   );
 }

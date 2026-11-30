@@ -1,113 +1,89 @@
 "use client";
 
 import React from "react";
-import { SerializedLead } from "./leads-client";
-import { format, parseISO } from "date-fns";
+import Link from "next/link";
+import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { Building, Target } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { CompanyLogo } from "@/features/companies/components/companies-client";
+import { formatMoney } from "@/lib/crm-client";
+import { OPEN_STAGES, stageColor, stageLabel } from "../constants";
+import type { LeadRow } from "./leads-client";
 
-interface TimelineViewProps {
-  leads: SerializedLead[];
-  tenantSlug: string;
-}
+/** Forecast: open/won deals grouped by expected close month, with totals. */
+export function TimelineView({ leads, tenantSlug }: { leads: LeadRow[]; tenantSlug: string }) {
+  const sorted = [...leads]
+    .filter((l) => l.status !== "LOST")
+    .sort((a, b) => {
+      if (!a.dueDate) return 1;
+      if (!b.dueDate) return -1;
+      return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+    });
 
-const stageNames: Record<string, string> = {
-  PROSPECTING: "Prospección",
-  QUALIFIED: "Cualificada",
-  PROPOSAL: "Propuesta enviada",
-  NEGOTIATION: "Negociación",
-  CLOSED: "Cerrada",
-};
+  const groups = new Map<string, LeadRow[]>();
+  for (const l of sorted) {
+    const key = l.dueDate ? format(new Date(l.dueDate), "MMMM yyyy", { locale: es }) : "Sin fecha prevista";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(l);
+  }
 
-export function TimelineView({ leads, tenantSlug }: TimelineViewProps) {
-  const router = useRouter();
-
-  // Sort chronologically
-  const sortedLeads = [...leads].sort((a, b) => {
-    if (!a.dueDate) return 1;
-    if (!b.dueDate) return -1;
-    return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-  });
-
-  // Group by "Month Year"
-  const groupedLeads: Record<string, SerializedLead[]> = {};
-  
-  sortedLeads.forEach(lead => {
-    const key = lead.dueDate 
-      ? format(new Date(lead.dueDate), "MMMM yyyy", { locale: es })
-      : "Sin fecha definida";
-    
-    if (!groupedLeads[key]) {
-      groupedLeads[key] = [];
-    }
-    groupedLeads[key].push(lead);
-  });
+  if (sorted.length === 0) {
+    return <div className="p-12 text-center text-sm text-muted-foreground">No hay oportunidades abiertas para prever.</div>;
+  }
 
   return (
-    <div className="h-full w-full bg-background overflow-auto p-8">
+    <div className="h-full overflow-auto p-8">
       <div className="max-w-4xl mx-auto space-y-10">
-        
-        {Object.entries(groupedLeads).map(([month, monthLeads]) => (
-          <div key={month} className="relative">
-            <h3 className="sticky top-0 z-10 bg-background/95 backdrop-blur py-2 text-xs font-bold uppercase tracking-widest text-muted-foreground border-b border-border/40 mb-4">
-              {month}
-            </h3>
-            
-            <div className="space-y-3">
-              {monthLeads.map((lead) => (
-                <div 
-                  key={lead.id}
-                  onClick={() => router.push(`/${tenantSlug}/leads/${lead.id}`)}
-                  className="group flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border border-border/40 bg-card hover:bg-muted/30 hover:border-border/80 transition-all cursor-pointer shadow-sm hover:shadow"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-100 text-orange-600 shadow-sm border border-orange-200/50 shrink-0">
-                      <Target size={18} />
-                    </div>
-                    <div>
-                      <div className="font-semibold text-sm group-hover:text-primary transition-colors">{lead.name}</div>
-                      <div className="flex items-center gap-2 mt-1">
-                        {lead.companyName ? (
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                            {lead.companyLogoUrl ? (
-                              <img src={lead.companyLogoUrl} className="w-3.5 h-3.5 rounded-[3px] object-cover" alt="" />
-                            ) : (
-                              <Building size={12} />
-                            )}
-                            <span>{lead.companyName}</span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Sin empresa</span>
-                        )}
-                        <span className="text-muted-foreground">•</span>
-                        <div className="inline-flex items-center px-1.5 rounded bg-muted border border-border/40 text-[10px] font-medium text-muted-foreground uppercase">
-                          {stageNames[lead.status] || lead.status}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="mt-4 sm:mt-0 flex flex-col sm:items-end gap-1 shrink-0">
-                    <span className="text-sm font-medium">
-                      {lead.value ? `$${lead.value.toLocaleString()}` : "-"}
+        {[...groups.entries()].map(([month, items]) => {
+          const total = items.reduce((s, l) => s + (l.value ?? 0), 0);
+          const weighted = items
+            .filter((l) => OPEN_STAGES.includes(l.status as never))
+            .reduce((s, l) => s + ((l.value ?? 0) * (l.probability ?? 0)) / 100, 0);
+          const won = items.filter((l) => l.status === "WON").reduce((s, l) => s + (l.value ?? 0), 0);
+          return (
+            <section key={month}>
+              <div className="flex items-end justify-between border-b border-border/50 pb-2 mb-3">
+                <h3 className="text-sm font-semibold capitalize">{month}</h3>
+                <div className="flex gap-4 text-xs text-muted-foreground">
+                  <span>
+                    Total <b className="text-foreground">{formatMoney(total)}</b>
+                  </span>
+                  <span>
+                    Ponderado <b className="text-foreground">{formatMoney(weighted)}</b>
+                  </span>
+                  {won > 0 && (
+                    <span>
+                      Ganado <b className="text-green-600">{formatMoney(won)}</b>
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {lead.dueDate ? format(new Date(lead.dueDate), "d 'de' MMMM", { locale: es }) : "Sin fecha"}
-                    </span>
-                  </div>
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
-        ))}
-
-        {leads.length === 0 && (
-          <div className="text-center py-20 text-muted-foreground">
-            No hay hitos en el timeline.
-          </div>
-        )}
-
+              </div>
+              <div className="space-y-2">
+                {items.map((l) => (
+                  <Link
+                    key={l.id}
+                    href={`/${tenantSlug}/leads/${l.id}`}
+                    className="flex items-center gap-4 rounded-xl border border-border/50 px-4 py-3 hover:bg-muted/30"
+                  >
+                    <span className="w-16 text-xs text-muted-foreground">{l.dueDate ? format(new Date(l.dueDate), "d MMM", { locale: es }) : "—"}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-semibold truncate">{l.name}</div>
+                      {l.companyName && (
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <CompanyLogo name={l.companyName} logoUrl={l.companyLogoUrl} size={12} /> {l.companyName}
+                        </div>
+                      )}
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-border/60 px-1.5 py-0.5 text-xs">
+                      <span className={`h-1.5 w-1.5 rounded-full ${stageColor(l.status)}`} />
+                      {stageLabel(l.status)}
+                    </span>
+                    <span className="w-24 text-right text-[13px] font-medium">{formatMoney(l.value, l.currency)}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </div>
   );

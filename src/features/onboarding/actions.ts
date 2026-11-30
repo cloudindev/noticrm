@@ -1,189 +1,167 @@
 "use server";
 
 import { z } from "zod";
-import { PrismaClient } from "@prisma/client";
+import type { Role } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { actionError, requireActionContext } from "@/lib/tenant";
 import { getS3Client, getPublicS3Url } from "@/lib/s3";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { createInvite } from "@/features/auth/server/invites";
 
-const prisma = new PrismaClient();
+const MAX_UPLOAD = 5 * 1024 * 1024;
 
-const profileSchema = z.object({
-  firstName: z.string().min(2, "First name is too short"),
-  lastName: z.string().min(2, "Last name is too short"),
-});
+type Fail = { error: string };
 
-export async function updateProfileAction(formData: FormData) {
+/** Best-effort image upload: onboarding must not fail because storage is unavailable. */
+async function uploadImage(file: File | null, keyPrefix: string): Promise<string | undefined> {
+  if (!file || typeof file === "string" || file.size === 0 || file.size > MAX_UPLOAD) return undefined;
+  if (!file.type.startsWith("image/")) return undefined;
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const data = Object.fromEntries(formData.entries());
-    const parsed = profileSchema.safeParse(data);
-
-    if (!parsed.success) {
-      return { error: "Invalid name provided." };
-    }
-
-    const { firstName, lastName } = parsed.data;
-
-    let imageUrl = undefined;
-    const file = formData.get("avatar") as File | null;
-    if (file && file.size > 0 && file.size <= 5 * 1024 * 1024) {
-      const buffer = Buffer.from(await file.arrayBuffer());
-      const extension = file.name.split('.').pop() || 'png';
-      const timestamp = Date.now();
-      const key = `users/${session.user.id}/avatar-${timestamp}.${extension}`;
-
-      const putCommand = new PutObjectCommand({
-        Bucket: process.env['S3_BUCKET_NAME'] || 'principal-bucket-4xd5',
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const extension = (file.name.split(".").pop() || "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
+    const key = `${keyPrefix}-${Date.now()}.${extension}`;
+    await getS3Client().send(
+      new PutObjectCommand({
+        Bucket: process.env["S3_BUCKET_NAME"] || "principal-bucket-4xd5",
         Key: key,
         Body: buffer,
         ContentType: file.type,
-      });
+      })
+    );
+    return getPublicS3Url(key);
+  } catch (err) {
+    console.error("Image upload failed:", err);
+    return undefined;
+  }
+}
 
-      const s3 = getS3Client();
-      await s3.send(putCommand);
-      imageUrl = getPublicS3Url(key);
-    }
+const profileSchema = z.object({
+  firstName: z.string().trim().min(1, "Introduce tu nombre").max(60),
+  lastName: z.string().trim().max(60).optional().default(""),
+});
+
+export async function updateProfileAction(formData: FormData): Promise<{ success: true } | Fail> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return { error: "No has iniciado sesión." };
+
+    const parsed = profileSchema.safeParse({
+      firstName: formData.get("firstName") ?? "",
+      lastName: formData.get("lastName") ?? "",
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Nombre no válido." };
+
+    const { firstName, lastName } = parsed.data;
+    const imageUrl = await uploadImage(formData.get("avatar") as File | null, `users/${session.user.id}/avatar`);
 
     await prisma.user.update({
       where: { id: session.user.id },
-      data: { 
-        name: `${firstName} ${lastName}`,
-        ...(imageUrl && { image: imageUrl })
+      data: {
+        name: [firstName, lastName].filter(Boolean).join(" "),
+        ...(imageUrl && { image: imageUrl }),
       },
     });
 
-    return { success: true };
+    return { success: true as const };
   } catch (err) {
     console.error("Update profile error:", err);
-    return { error: "An unexpected error occurred." };
+    return { error: "Ha ocurrido un error inesperado." };
   }
 }
+
+/** Paths that would clash with app routes if used as a workspace slug. */
+const RESERVED_SLUGS = new Set([
+  "api", "app", "login", "register", "signout", "logout", "forgot-password", "reset-password", "invite",
+  "onboarding", "settings", "admin", "terms", "privacy", "pricing", "help", "support", "www", "static",
+  "assets", "public", "_next", "favicon-ico", "icon-svg", "new",
+]);
 
 const workspaceSchema = z.object({
-  companyName: z.string().min(2, "Company name is too short"),
-  workspaceHandle: z.string().min(3, "Workspace handle must be at least 3 characters").max(30),
-  billingCountry: z.string().min(2, "Please select a country"),
+  companyName: z.string().trim().min(2, "El nombre de la empresa es demasiado corto").max(80),
+  workspaceHandle: z.string().trim().min(3, "El identificador debe tener al menos 3 caracteres").max(30, "El identificador es demasiado largo"),
+  billingCountry: z.string().min(2, "Selecciona un país"),
 });
 
-export async function createWorkspaceAction(formData: FormData) {
+export async function createWorkspaceAction(formData: FormData): Promise<{ success: true; slug: string } | Fail> {
   try {
     const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    const userId = session?.user?.id;
+    if (!userId) return { error: "No has iniciado sesión." };
 
-    const data = Object.fromEntries(formData.entries());
-    const parsed = workspaceSchema.safeParse(data);
-
-    if (!parsed.success) {
-      return { error: "Invalid data provided." };
-    }
+    const parsed = workspaceSchema.safeParse({
+      companyName: formData.get("companyName") ?? "",
+      workspaceHandle: formData.get("workspaceHandle") ?? "",
+      billingCountry: formData.get("billingCountry") ?? "",
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
 
     const { companyName, workspaceHandle, billingCountry } = parsed.data;
-    const slug = workspaceHandle.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const slug = workspaceHandle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
-    const existingTenant = await prisma.tenant.findUnique({
-      where: { slug },
+    if (slug.length < 3) return { error: "El identificador debe tener al menos 3 caracteres." };
+    if (RESERVED_SLUGS.has(slug)) return { error: "Ese identificador está reservado. Elige otro." };
+
+    const existingTenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+    if (existingTenant) return { error: "Ese identificador ya está en uso." };
+
+    const tenant = await prisma.$transaction(async (tx) => {
+      const t = await tx.tenant.create({ data: { name: companyName, slug } });
+      await tx.organization.create({ data: { tenantId: t.id, name: companyName, billingCountry } });
+      await tx.membership.create({ data: { userId, tenantId: t.id, role: "OWNER" } });
+      return t;
     });
 
-    if (existingTenant) {
-      return { error: "This workspace handle is already taken." };
+    // Upload outside the transaction so a slow/failed upload can't roll back the workspace.
+    const logoUrl = await uploadImage(formData.get("logo") as File | null, `companies/${tenant.id}/logo`);
+    if (logoUrl) {
+      await prisma.$transaction([
+        prisma.tenant.update({ where: { id: tenant.id }, data: { logoUrl } }),
+        prisma.organization.update({ where: { tenantId: tenant.id }, data: { logoUrl } }),
+      ]);
     }
 
-    const result = await prisma.$transaction(async (tx) => {
-      // Create Tenant
-      const tenant = await tx.tenant.create({
-        data: {
-          name: companyName,
-          slug,
-        },
-      });
-
-      // Create Organization
-      await tx.organization.create({
-        data: {
-          tenantId: tenant.id,
-          name: companyName,
-          billingCountry,
-          // We will update logoUrl after organization is created (need tenant.id)
-        },
-      });
-
-      // Handle Logo Upload
-      let logoUrl = undefined;
-      const logoFile = formData.get("logo") as File | null;
-      if (logoFile && logoFile.size > 0 && logoFile.size <= 5 * 1024 * 1024) {
-        const buffer = Buffer.from(await logoFile.arrayBuffer());
-        const extension = logoFile.name.split('.').pop() || 'png';
-        const timestamp = Date.now();
-        const key = `companies/${tenant.id}/logo-${timestamp}.${extension}`;
-
-        const putCommand = new PutObjectCommand({
-          Bucket: process.env['S3_BUCKET_NAME'] || 'principal-bucket-4xd5',
-          Key: key,
-          Body: buffer,
-          ContentType: logoFile.type,
-        });
-
-        const s3 = getS3Client();
-        await s3.send(putCommand);
-        logoUrl = getPublicS3Url(key);
-
-        await tx.organization.update({
-          where: { tenantId: tenant.id },
-          data: { logoUrl }
-        });
-      }
-
-      // Create Membership linking Owner to Tenant
-      await tx.membership.create({
-        data: {
-          userId: session.user!.id!,
-          tenantId: tenant.id,
-          role: "OWNER",
-        },
-      });
-
-      return tenant.slug;
-    });
-
-    return { success: true, slug: result };
+    return { success: true as const, slug: tenant.slug };
   } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return { error: "Ese identificador ya está en uso." };
+    }
     console.error("Create workspace error:", err);
-    return { error: "An unexpected error occurred." };
+    return { error: "Ha ocurrido un error inesperado al crear el espacio de trabajo." };
   }
 }
 
-export async function inviteUsersAction(tenantSlug: string, invites: { email: string, role: string }[]) {
+const INVITE_ROLES: Role[] = ["ADMIN", "MEMBER"];
+
+export async function inviteUsersAction(
+  tenantSlug: string,
+  invites: { email: string; role: string }[]
+): Promise<{ success: true; sent: string[]; failed: { email: string; error: string }[] } | Fail> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
 
-    const tenant = await prisma.tenant.findUnique({
-      where: { slug: tenantSlug },
-      select: { id: true },
-    });
+    const seen = new Set<string>();
+    const unique = invites
+      .map((i) => ({ email: i.email.trim().toLowerCase(), role: (INVITE_ROLES.includes(i.role as Role) ? i.role : "MEMBER") as Role }))
+      .filter((i) => i.email && !seen.has(i.email) && seen.add(i.email))
+      .slice(0, 20);
 
-    if (!tenant) return { error: "Tenant not found." };
-
-    for (const invite of invites) {
-       await prisma.invite.upsert({
-         where: { email_tenantId: { email: invite.email, tenantId: tenant.id } },
-         update: { role: invite.role as any, inviterId: session.user.id },
-         create: {
-           email: invite.email,
-           role: invite.role as any,
-           tenantId: tenant.id,
-           inviterId: session.user.id,
-           token: Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
-         }
-       });
+    const sent: string[] = [];
+    const failed: { email: string; error: string }[] = [];
+    for (const invite of unique) {
+      const res = await createInvite({
+        tenant: ctx.tenant,
+        inviter: { id: ctx.userId, name: ctx.userName, email: ctx.userEmail, role: ctx.membership.role },
+        email: invite.email,
+        role: invite.role,
+      });
+      if ("error" in res) failed.push({ email: invite.email, error: res.error });
+      else sent.push(invite.email);
     }
 
-    return { success: true };
+    return { success: true as const, sent, failed };
   } catch (err) {
-    console.error("Invite users error:", err);
-    return { error: "An unexpected error occurred." };
+    return actionError(err, "No se pudieron enviar las invitaciones.");
   }
 }

@@ -2,17 +2,18 @@
 
 import React, { useRef, useState, useTransition } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, Loader2, Building, Trash2 } from "lucide-react";
-import { updateWorkspaceLogo } from "../actions";
+import { Camera, Loader2 } from "lucide-react";
+import { removeWorkspaceLogo, updateWorkspaceLogo } from "../actions";
 import { toast } from "sonner";
 
 interface WorkspaceLogoUploadProps {
   currentLogoUrl?: string | null;
   workspaceName: string;
   tenantSlug: string;
+  canEdit?: boolean;
 }
 
-export function WorkspaceLogoUpload({ currentLogoUrl, workspaceName, tenantSlug }: WorkspaceLogoUploadProps) {
+export function WorkspaceLogoUpload({ currentLogoUrl, workspaceName, tenantSlug, canEdit = true }: WorkspaceLogoUploadProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(currentLogoUrl || null);
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -31,27 +32,32 @@ export function WorkspaceLogoUpload({ currentLogoUrl, workspaceName, tenantSlug 
       formData.append("file", file);
       
       const result = await updateWorkspaceLogo(tenantSlug, formData);
-      if (result.error) {
+      URL.revokeObjectURL(objectUrl);
+      if ("error" in result) {
         toast.error(result.error);
         setPreviewUrl(currentLogoUrl || null);
-      } else if (result.url) {
+      } else {
         toast.success("Logo actualizado correctamente.");
-        setPreviewUrl(result.url); // Set the permanent S3 URL
+        setPreviewUrl(result.url);
       }
+      if (fileInputRef.current) fileInputRef.current.value = "";
     });
   };
 
   const handleRemove = () => {
-    // Basic logic for removing logic is not implemented in backend yet,
-    // but we can provide the UI hook, or simply hide if not needed as per avatar-upload
-    toast.info("Para eliminar el logo, sube una nueva imagen por defecto.");
+    startTransition(async () => {
+      const result = await removeWorkspaceLogo(tenantSlug);
+      if ("error" in result) return void toast.error(result.error);
+      setPreviewUrl(null);
+      toast.success("Logo eliminado.");
+    });
   };
 
   return (
     <div className="flex flex-col gap-4">
       <input
         type="file"
-        accept="image/*"
+        accept="image/png,image/jpeg,image/gif,image/webp"
         ref={fileInputRef}
         onChange={handleFileChange}
         className="hidden"
@@ -59,8 +65,8 @@ export function WorkspaceLogoUpload({ currentLogoUrl, workspaceName, tenantSlug 
       
       <div className="mb-8 flex items-start gap-6">
         <div 
-          className="relative group cursor-pointer"
-          onClick={() => !isPending && fileInputRef.current?.click()}
+          className={`relative group ${canEdit ? "cursor-pointer" : ""}`}
+          onClick={() => canEdit && !isPending && fileInputRef.current?.click()}
         >
           {/* We use rounded-full to fit the standard avatar design */}
           <Avatar className="h-16 w-16 rounded-full border border-border/50 shadow-sm group-hover:opacity-90 transition-opacity bg-[#00b2ff]">
@@ -71,7 +77,7 @@ export function WorkspaceLogoUpload({ currentLogoUrl, workspaceName, tenantSlug 
           </Avatar>
           
           {/* Overlay Hover */}
-          <div className={`absolute inset-0 bg-black/40 rounded-full flex items-center justify-center transition-opacity ${isPending ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+          <div className={`absolute inset-0 bg-black/40 rounded-full flex items-center justify-center transition-opacity ${isPending ? 'opacity-100' : canEdit ? 'opacity-0 group-hover:opacity-100' : 'hidden'}`}>
             {isPending ? (
               <Loader2 className="w-5 h-5 text-white animate-spin" />
             ) : (
@@ -82,8 +88,8 @@ export function WorkspaceLogoUpload({ currentLogoUrl, workspaceName, tenantSlug 
 
         <div className="flex flex-col gap-1.5 pt-0.5">
           <h2 className="text-sm font-semibold">Logo del espacio</h2>
-          <p className="text-xs text-muted-foreground mb-1">Soportamos PNGs, JPEGs y GIFs menores de 10MB</p>
-          <div className="flex items-center gap-3">
+          <p className="text-xs text-muted-foreground mb-1">PNG, JPG, GIF o WebP de hasta 5 MB</p>
+          {canEdit && <div className="flex items-center gap-3">
             <button 
               type="button" 
               onClick={() => fileInputRef.current?.click()}
@@ -100,7 +106,7 @@ export function WorkspaceLogoUpload({ currentLogoUrl, workspaceName, tenantSlug 
             >
               Eliminar
             </button>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

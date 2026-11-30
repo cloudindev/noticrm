@@ -1,37 +1,22 @@
 "use server";
 
-import { PrismaClient, Role } from "@prisma/client";
+import type { Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
-import { Resend } from "resend";
-import crypto from "crypto";
-import { checkMemberLimit } from "@/lib/limits";
+import { prisma } from "@/lib/prisma";
+import { actionError, requireActionContext } from "@/lib/tenant";
+import {
+  canAssignRole,
+  createInvite,
+  permissionsForRole,
+  sendInviteEmail,
+  type MemberPermissionsPayload,
+} from "@/features/auth/server/invites";
 
-const prisma = new PrismaClient();
-const resend = new Resend(process.env.RESEND_API_KEY || "fallback");
+type Fail = { error: string };
+type Ok<T = object> = { success: true } & T;
 
-export type MemberPermissionsPayload = {
-  canAccessCompanies: boolean;
-  canAccessPeople: boolean;
-  canAccessLeads: boolean;
-  canAccessTasks: boolean;
-  visibilityScope: "GLOBAL" | "OWNED";
-  canCreate: boolean;
-  canEdit: boolean;
-  canDelete: boolean;
-  canExport: boolean;
-};
-
-// Admin/Owner check helper
-async function checkAdminStatus(tenantSlug: string, userId: string) {
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: tenantSlug },
-    include: { members: { where: { userId } } }
-  });
-  if (!tenant || tenant.members.length === 0) return { error: "No se encontró el entorno" };
-  const role = tenant.members[0].role;
-  if (role !== "ADMIN" && role !== "OWNER") return { error: "Permisos insuficientes" };
-  return { tenant, memberId: tenant.members[0].id };
+function membersPath(tenantSlug: string) {
+  return `/${tenantSlug}/settings/members`;
 }
 
 export async function inviteMemberAction(
@@ -39,97 +24,21 @@ export async function inviteMemberAction(
   email: string,
   role: Role,
   permissions: MemberPermissionsPayload
-) {
+): Promise<Ok<{ emailSent: boolean }> | Fail> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) return { error: "No autorizado" };
-
-    const adminCheck = await checkAdminStatus(tenantSlug, session.user.id);
-    if (adminCheck.error) return { error: adminCheck.error };
-    const { tenant } = adminCheck;
-
-    // Determine if user is already a member
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      const existingMembership = await prisma.membership.findFirst({
-        where: { userId: existingUser.id, tenantId: tenant!.id }
-      });
-      if (existingMembership) return { error: "El usuario ya es miembro de este espacio de trabajo" };
-    }
-
-    // Check if invite already exists
-    const existingInvite = await prisma.invite.findUnique({
-      where: { email_tenantId: { email, tenantId: tenant!.id } }
-    });
-
-    if (!existingInvite) {
-      // Only check limit if we are creating a new invite
-      try {
-        await checkMemberLimit(tenant!.id);
-      } catch (err: any) {
-        return { error: err.message };
-      }
-    }
-
-    const token = crypto.randomBytes(32).toString("hex");
-
-    const inviteData = {
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const res = await createInvite({
+      tenant: ctx.tenant,
+      inviter: { id: ctx.userId, name: ctx.userName, email: ctx.userEmail, role: ctx.membership.role },
       email,
       role,
-      tenantId: tenant!.id,
-      inviterId: session.user.id,
-      status: "PENDING",
-      token,
-      // Permissions
-      ...(role === "ADMIN" ? {
-        canAccessCompanies: true,
-        canAccessPeople: true,
-        canAccessLeads: true,
-        canAccessTasks: true,
-        visibilityScope: "GLOBAL",
-        canCreate: true,
-        canEdit: true,
-        canDelete: true,
-        canExport: true,
-      } : permissions)
-    };
-
-    let invite;
-    if (existingInvite) {
-      invite = await prisma.invite.update({
-        where: { id: existingInvite.id },
-        data: inviteData
-      });
-    } else {
-      invite = await prisma.invite.create({
-        data: inviteData
-      });
-    }
-
-    const verificationLink = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/invite?token=${token}`;
-
-    try {
-      await resend.emails.send({
-        from: "NotiCRM <no-reply@noticrm.cloudin.pro>",
-        to: email,
-        subject: `Invitación al equipo de ${tenant!.name} en NotiCRM`,
-        html: `
-          <h2>Has sido invitado a unirte a ${tenant!.name}</h2>
-          <p>${session.user.name || session.user.email} te ha invitado a unirte a su espacio de trabajo en NotiCRM.</p>
-          <p><a href="${verificationLink}" style="background-color: #2F6BFF; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Aceptar invitación</a></p>
-          <p>Si no esperabas esto, simplemente ignora este correo.</p>
-        `,
-      });
-    } catch (e) {
-      console.error("Resend error", e);
-      // Fallback but doesn't crash action
-    }
-
-    revalidatePath(`/${tenantSlug}/settings/members`);
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error creating invite", error);
-    return { error: "Ocurrió un error inesperado al invitar al usuario." };
+      permissions,
+    });
+    if ("error" in res) return { error: res.error };
+    revalidatePath(membersPath(tenantSlug));
+    return { success: true as const, emailSent: res.emailSent };
+  } catch (err) {
+    return actionError(err, "Ocurrió un error inesperado al invitar al usuario.");
   }
 }
 
@@ -138,150 +47,100 @@ export async function updateMemberPermissionsAction(
   membershipId: string,
   role: Role,
   permissions: MemberPermissionsPayload
-) {
+): Promise<Ok | Fail> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) return { error: "No autorizado" };
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const actorRole = ctx.membership.role;
 
-    const adminCheck = await checkAdminStatus(tenantSlug, session.user.id);
-    if (adminCheck.error) return { error: adminCheck.error };
+    // Scope by tenant: never touch a membership from another workspace.
+    const target = await prisma.membership.findFirst({
+      where: { id: membershipId, tenantId: ctx.tenant.id },
+      select: { id: true, role: true, userId: true },
+    });
+    if (!target) return { error: "Miembro no encontrado." };
+    if (target.userId === ctx.userId) return { error: "No puedes cambiar tu propio rol." };
+    if (target.role === "OWNER" && actorRole !== "OWNER") {
+      return { error: "Solo un propietario puede modificar a otro propietario." };
+    }
+    if (!canAssignRole(actorRole, role)) {
+      return { error: role === "OWNER" ? "Solo un propietario puede asignar el rol de propietario." : "Rol no válido." };
+    }
 
-    // Update
+    if (target.role === "OWNER" && role !== "OWNER") {
+      const owners = await prisma.membership.count({ where: { tenantId: ctx.tenant.id, role: "OWNER" } });
+      if (owners <= 1) return { error: "El espacio de trabajo debe tener al menos un propietario." };
+    }
+
     await prisma.membership.update({
-      where: { id: membershipId },
-      data: {
-        role,
-        ...(role === "ADMIN" ? {
-          canAccessCompanies: true,
-          canAccessPeople: true,
-          canAccessLeads: true,
-          canAccessTasks: true,
-          visibilityScope: "GLOBAL",
-          canCreate: true,
-          canEdit: true,
-          canDelete: true,
-          canExport: true,
-        } : permissions)
-      }
+      where: { id: target.id },
+      data: { role, ...permissionsForRole(role, permissions) },
     });
 
-    revalidatePath(`/${tenantSlug}/settings/members`);
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error updating permissions", error);
-    return { error: "Error al actualizar los permisos del miembro." };
+    revalidatePath(membersPath(tenantSlug));
+    return { success: true as const };
+  } catch (err) {
+    return actionError(err, "Error al actualizar los permisos del miembro.");
   }
 }
 
-export async function revokeMembershipAction(
-  tenantSlug: string,
-  membershipId: string
-) {
+export async function revokeMembershipAction(tenantSlug: string, membershipId: string): Promise<Ok | Fail> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) return { error: "No autorizado" };
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
 
-    const adminCheck = await checkAdminStatus(tenantSlug, session.user.id);
-    if (adminCheck.error) return { error: adminCheck.error };
-    
-    if (adminCheck.memberId === membershipId) {
-      return { error: "No puedes eliminar tu propia membresía desde aquí." };
-    }
-
-    const membership = await prisma.membership.findUnique({
-      where: { id: membershipId }
+    const target = await prisma.membership.findFirst({
+      where: { id: membershipId, tenantId: ctx.tenant.id },
+      select: { id: true, role: true, userId: true },
     });
+    if (!target) return { error: "Miembro no encontrado." };
+    if (target.userId === ctx.userId) return { error: "No puedes eliminar tu propia membresía desde aquí." };
+    if (target.role === "OWNER") return { error: "No se puede eliminar a un propietario del espacio de trabajo." };
 
-    if (membership?.role === "OWNER") {
-      return { error: "No se puede eliminar al OWNER del entorno." };
-    }
+    await prisma.membership.delete({ where: { id: target.id } });
 
-    await prisma.membership.delete({
-      where: { id: membershipId }
-    });
-
-    revalidatePath(`/${tenantSlug}/settings/members`);
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error revoking membership", error);
-    return { error: "Error al revocar acceso al miembro." };
+    revalidatePath(membersPath(tenantSlug));
+    return { success: true as const };
+  } catch (err) {
+    return actionError(err, "Error al revocar el acceso del miembro.");
   }
 }
 
-export async function resendInviteAction(
-  tenantSlug: string,
-  inviteId: string
-) {
+export async function resendInviteAction(tenantSlug: string, inviteId: string): Promise<Ok<{ emailSent: boolean }> | Fail> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) return { error: "No autorizado" };
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
 
-    const adminCheck = await checkAdminStatus(tenantSlug, session.user.id);
-    if (adminCheck.error) return { error: adminCheck.error };
-    const { tenant } = adminCheck;
+    const invite = await prisma.invite.findFirst({
+      where: { id: inviteId, tenantId: ctx.tenant.id, status: "PENDING" },
+    });
+    if (!invite) return { error: "Invitación no encontrada." };
 
-    const invite = await prisma.invite.findUnique({
-      where: { id: inviteId }
+    // Touching the invite restarts its 14-day validity window.
+    await prisma.invite.update({ where: { id: invite.id }, data: { updatedAt: new Date() } });
+
+    const emailSent = await sendInviteEmail({
+      email: invite.email,
+      token: invite.token,
+      tenantName: ctx.tenant.name,
+      inviterName: ctx.userName || ctx.userEmail || "Un compañero",
+      reminder: true,
     });
 
-    if (!invite || invite.tenantId !== tenant!.id) {
-      return { error: "Invitación no encontrada." };
-    }
-
-    const verificationLink = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/invite?token=${invite.token}`;
-
-    try {
-      await resend.emails.send({
-        from: "NotiCRM <no-reply@noticrm.cloudin.pro>",
-        to: invite.email,
-        subject: `Recordatorio: Invitación al equipo de ${tenant!.name} en NotiCRM`,
-        html: `
-          <h2>Has sido invitado a unirte a ${tenant!.name}</h2>
-          <p>${session.user.name || session.user.email} te ha invitado a unirte a su espacio de trabajo en NotiCRM.</p>
-          <p><a href="${verificationLink}" style="background-color: #2F6BFF; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Aceptar invitación</a></p>
-          <p>Si no esperabas esto, simplemente ignora este correo.</p>
-        `,
-      });
-    } catch (e) {
-      console.error("Resend error", e);
-      return { error: "Error al intentar enviar el email." };
-    }
-
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error resending invite", error);
-    return { error: "Error inesperado al reenviar invitación." };
+    revalidatePath(membersPath(tenantSlug));
+    return { success: true as const, emailSent };
+  } catch (err) {
+    return actionError(err, "Error inesperado al reenviar la invitación.");
   }
 }
 
-export async function cancelInviteAction(
-  tenantSlug: string,
-  inviteId: string
-) {
+export async function cancelInviteAction(tenantSlug: string, inviteId: string): Promise<Ok | Fail> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) return { error: "No autorizado" };
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
 
-    const adminCheck = await checkAdminStatus(tenantSlug, session.user.id);
-    if (adminCheck.error) return { error: adminCheck.error };
-    const { tenant } = adminCheck;
+    const res = await prisma.invite.deleteMany({ where: { id: inviteId, tenantId: ctx.tenant.id } });
+    if (res.count === 0) return { error: "Invitación no encontrada." };
 
-    const invite = await prisma.invite.findUnique({
-      where: { id: inviteId }
-    });
-
-    if (!invite || invite.tenantId !== tenant!.id) {
-      return { error: "Invitación no encontrada." };
-    }
-
-    await prisma.invite.delete({
-      where: { id: inviteId }
-    });
-
-    revalidatePath(`/${tenantSlug}/settings/members`);
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error canceling invite", error);
-    return { error: "Error al cancelar la invitación." };
+    revalidatePath(membersPath(tenantSlug));
+    return { success: true as const };
+  } catch (err) {
+    return actionError(err, "Error al cancelar la invitación.");
   }
 }

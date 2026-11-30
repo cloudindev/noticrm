@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from 'react';
-import { AvatarUpload } from './avatar-upload';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { User } from '@prisma/client';
-import { toast } from 'sonner';
-import { updateProfileDetails } from '../actions';
+import React, { useState } from "react";
+import { toast } from "sonner";
+import { KeyRound, Loader2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { initialsOf } from "@/lib/initials";
+import { AvatarUpload } from "./avatar-upload";
+import { changePassword, updateProfileDetails } from "../actions";
 
 interface ProfileClientProps {
   tenantSlug: string;
@@ -14,122 +15,148 @@ interface ProfileClientProps {
     name: string | null;
     email: string | null;
     image: string | null;
+    hasPassword: boolean;
   };
 }
 
 export function ProfileClient({ tenantSlug, user }: ProfileClientProps) {
-  const [userName, setUserName] = useState(user.name || "Usuario NotiCRM");
-  const [email, setEmail] = useState(user.email || "");
-  const [isEditingEmail, setIsEditingEmail] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [name, setName] = useState(user.name ?? "");
+  const [email, setEmail] = useState(user.email ?? "");
+  const [saved, setSaved] = useState({ name: user.name ?? "", email: user.email ?? "" });
+  const [saving, setSaving] = useState(false);
 
-  const userInitials = userName.substring(0, 2).toUpperCase();
+  const dirty = name.trim() !== saved.name || email.trim().toLowerCase() !== saved.email;
 
-  async function handleSaveDetails() {
-    setIsLoading(true);
-    const fd = new FormData();
-    fd.append("name", userName);
-    fd.append("email", email);
-
-    const res = await updateProfileDetails(tenantSlug, fd);
-    setIsLoading(false);
-    
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Perfil actualizado correctamente");
-    }
+  async function saveDetails(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    const res = await updateProfileDetails(tenantSlug, { name, email });
+    setSaving(false);
+    if ("error" in res) return toast.error(res.error);
+    setSaved({ name: name.trim(), email: email.trim().toLowerCase() });
+    toast.success(res.emailChanged ? "Perfil actualizado. Usa el nuevo email la próxima vez que inicies sesión." : "Perfil actualizado");
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-8 animate-in fade-in duration-500 pb-12">
+    <div className="max-w-3xl mx-auto space-y-8 pb-12">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">Perfil Personal</h2>
-        <p className="text-sm text-muted-foreground">Gestiona tus datos personales y preferencias de la cuenta.</p>
+        <h1 className="text-xl font-semibold tracking-tight">Perfil</h1>
+        <p className="text-sm text-muted-foreground">Tus datos personales. Son los mismos en todos tus espacios de trabajo.</p>
       </div>
 
-      <div className="bg-card border border-border/80 rounded-xl overflow-hidden shadow-[0_2px_10px_rgb(0,0,0,0.02)]">
+      <form onSubmit={saveDetails} className="bg-card border border-border/70 rounded-xl overflow-hidden">
         <div className="p-6 border-b border-border/40">
-          <AvatarUpload 
-            currentImageUrl={user.image} 
-            userName={userName} 
-            userInitials={userInitials} 
+          <AvatarUpload
+            currentImageUrl={user.image}
+            userName={name || "Usuario"}
+            userInitials={initialsOf(name || email || "U")}
             tenantSlug={tenantSlug}
           />
         </div>
 
-        <div className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground">Nombre completo</label>
-              <Input 
-                value={userName} 
-                onChange={(e) => setUserName(e.target.value)} 
-                className="h-9 shadow-sm" 
-              />
-            </div>
-            
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground">Correo electrónico</label>
-              <div className="relative">
-                <Input 
-                  value={email} 
-                  onChange={(e) => setEmail(e.target.value)} 
-                  disabled={!isEditingEmail} 
-                  className={`h-9 shadow-sm pr-16 ${!isEditingEmail ? "bg-muted/30" : ""}`} 
-                />
-                <button 
-                  type="button"
-                  onClick={() => setIsEditingEmail(!isEditingEmail)}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-muted transition-colors"
-                >
-                  {isEditingEmail ? "Hecho" : "Editar"}
-                </button>
-              </div>
-            </div>
+        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <label htmlFor="profile-name" className="text-xs font-semibold">
+              Nombre completo
+            </label>
+            <Input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className="h-9" />
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground">Idioma</label>
-              <select className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-[13px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-                <option>Español</option>
-                <option>English</option>
-              </select>
-            </div>
-            
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground">Zona horaria</label>
-              <select className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-[13px] shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-                <option>(GMT+01:00) Madrid</option>
-                <option>(GMT+00:00) Londres</option>
-              </select>
-            </div>
+          <div className="space-y-2">
+            <label htmlFor="profile-email" className="text-xs font-semibold">
+              Correo electrónico
+            </label>
+            <Input
+              id="profile-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              className="h-9"
+            />
+            <p className="text-[11px] text-muted-foreground">Es el email con el que inicias sesión.</p>
           </div>
         </div>
-        
-        <div className="p-4 px-6 bg-muted/20 border-t border-border/40 flex justify-end">
-          <Button 
-            onClick={handleSaveDetails} 
-            disabled={isLoading}
-            size="sm" 
-            className="bg-foreground text-background hover:bg-foreground/90 font-medium h-8"
-          >
-            {isLoading ? "Guardando..." : "Guardar cambios"}
+
+        <div className="px-6 py-3 bg-muted/20 border-t border-border/40 flex justify-end">
+          <Button type="submit" disabled={saving || !dirty} size="sm" className="bg-[#2f6bff] hover:bg-[#1a55e8] text-white gap-1.5">
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            Guardar cambios
           </Button>
         </div>
+      </form>
+
+      <PasswordForm tenantSlug={tenantSlug} hasPassword={user.hasPassword} />
+    </div>
+  );
+}
+
+function PasswordForm({ tenantSlug, hasPassword }: { tenantSlug: string; hasPassword: boolean }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const mismatch = confirm.length > 0 && next !== confirm;
+  const canSubmit = (!hasPassword || current.length > 0) && next.length >= 8 && next === confirm && !busy;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setBusy(true);
+    const res = await changePassword(tenantSlug, { currentPassword: current, newPassword: next });
+    setBusy(false);
+    if ("error" in res) return toast.error(res.error);
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    toast.success("Contraseña actualizada");
+  }
+
+  return (
+    <form onSubmit={submit} className="bg-card border border-border/70 rounded-xl overflow-hidden">
+      <div className="p-6 pb-0">
+        <h2 className="text-sm font-semibold flex items-center gap-2">
+          <KeyRound size={15} className="text-muted-foreground" /> {hasPassword ? "Cambiar contraseña" : "Crear contraseña"}
+        </h2>
+        <p className="text-sm text-muted-foreground mt-1">Mínimo 8 caracteres.</p>
       </div>
-      
-      {/* Zona de peligro */}
-      <div className="bg-red-50/50 dark:bg-red-950/20 border border-red-200/50 dark:border-red-900/30 rounded-xl overflow-hidden flex flex-col sm:flex-row items-center justify-between p-6 gap-4">
-        <div>
-          <h3 className="text-sm font-semibold text-red-600 dark:text-red-400">Eliminar cuenta</h3>
-          <p className="text-sm text-muted-foreground mt-1">Borra permanentemente tu cuenta y toda su información. Esta acción no se puede deshacer.</p>
+      <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+        {hasPassword && (
+          <div className="space-y-2">
+            <label htmlFor="pw-current" className="text-xs font-semibold">
+              Contraseña actual
+            </label>
+            <Input id="pw-current" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" className="h-9" />
+          </div>
+        )}
+        <div className="space-y-2">
+          <label htmlFor="pw-new" className="text-xs font-semibold">
+            Nueva contraseña
+          </label>
+          <Input id="pw-new" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={8} className="h-9" />
         </div>
-        <Button variant="destructive" size="sm" className="shrink-0 h-8 font-medium">
-          Eliminar cuenta
+        <div className="space-y-2">
+          <label htmlFor="pw-confirm" className="text-xs font-semibold">
+            Repite la nueva contraseña
+          </label>
+          <Input
+            id="pw-confirm"
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="new-password"
+            aria-invalid={mismatch || undefined}
+            className="h-9"
+          />
+          {mismatch && <p className="text-[11px] text-red-600">Las contraseñas no coinciden.</p>}
+        </div>
+      </div>
+      <div className="px-6 py-3 bg-muted/20 border-t border-border/40 flex justify-end">
+        <Button type="submit" disabled={!canSubmit} size="sm" variant="outline" className="gap-1.5">
+          {busy && <Loader2 size={14} className="animate-spin" />}
+          Actualizar contraseña
         </Button>
       </div>
-    </div>
+    </form>
   );
 }

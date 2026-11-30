@@ -3,7 +3,8 @@
 import React, { useRef, useState, useTransition } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Camera, Loader2 } from "lucide-react";
-import { updateProfileAvatar } from "../actions";
+import { toast } from "sonner";
+import { removeProfileAvatar, updateProfileAvatar } from "../actions";
 
 interface AvatarUploadProps {
   currentImageUrl?: string | null;
@@ -31,14 +32,24 @@ export function AvatarUpload({ currentImageUrl, userName, userInitials, tenantSl
       formData.append("file", file);
       
       const result = await updateProfileAvatar(tenantSlug, formData);
-      if (result.error) {
-        console.error("Failed to upload avatar:", result.error);
-        // Revert on error
+      URL.revokeObjectURL(objectUrl);
+      if ("error" in result) {
+        toast.error(result.error);
         setPreviewUrl(currentImageUrl || null);
-        // Also cleanup memory (ideally use a toast to notify user here)
-      } else if (result.url) {
-        setPreviewUrl(result.url); // Set the permanent S3 URL
+      } else {
+        toast.success("Foto de perfil actualizada");
+        setPreviewUrl(result.url);
       }
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    });
+  };
+
+  const handleRemove = () => {
+    startTransition(async () => {
+      const result = await removeProfileAvatar(tenantSlug);
+      if ("error" in result) return void toast.error(result.error);
+      setPreviewUrl(null);
+      toast.success("Foto de perfil eliminada");
     });
   };
 
@@ -46,7 +57,7 @@ export function AvatarUpload({ currentImageUrl, userName, userInitials, tenantSl
     <div className="flex flex-col gap-4">
       <input
         type="file"
-        accept="image/*"
+        accept="image/png,image/jpeg,image/gif,image/webp"
         ref={fileInputRef}
         onChange={handleFileChange}
         className="hidden"
@@ -76,7 +87,7 @@ export function AvatarUpload({ currentImageUrl, userName, userInitials, tenantSl
 
         <div className="text-sm">
           <h4 className="font-semibold text-foreground mb-1">Foto de perfil</h4>
-          <p className="text-muted-foreground">Te recomendamos una imagen cuadrada de al menos 400x400px.</p>
+          <p className="text-muted-foreground">Imagen cuadrada PNG, JPG, GIF o WebP de hasta 5 MB.</p>
           <div className="flex gap-3 mt-3">
             <button 
               type="button" 
@@ -88,6 +99,8 @@ export function AvatarUpload({ currentImageUrl, userName, userInitials, tenantSl
             </button>
             <button 
               type="button" 
+              onClick={handleRemove}
+              disabled={isPending || !previewUrl}
               className="text-xs font-medium text-red-500 hover:text-red-600 transition-colors disabled:opacity-50"
             >
               Eliminar

@@ -1,30 +1,86 @@
-import React from 'react';
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
-import { notFound } from 'next/navigation';
-import { CompanyDetailClient } from '@/features/companies/components/company-detail-client';
+import React from "react";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
+import { getActivities, getMembers, getNotes, getTasks } from "@/lib/queries";
+import { personName } from "@/lib/crm";
+import { CompanyRecord } from "@/features/companies/components/company-record";
+import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
+import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 
-export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string, companyId: string }>}) {
+export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string; companyId: string }> }) {
   const { tenantSlug, companyId } = await params;
-  
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: tenantSlug },
-    select: { id: true }
-  });
+  const ctx = await requirePageContext(tenantSlug, "companies");
 
-  if (!tenant) return notFound();
-
-  const company = await prisma.company.findUnique({
-    where: { 
-      id: companyId,
-      tenantId: tenant.id
-    },
+  const company = await prisma.company.findFirst({
+    where: { id: companyId, tenantId: ctx.tenant.id, ...ownerScope(ctx) },
     include: {
-      owner: { select: { id: true, name: true, image: true } }
-    }
+      people: { orderBy: { createdAt: "desc" } },
+      leads: { orderBy: { createdAt: "desc" } },
+    },
   });
+  if (!company) notFound();
 
-  if (!company) return notFound();
+  const [members, notes, tasks, activities] = await Promise.all([
+    getMembers(ctx.tenant.id),
+    getNotes(ctx.tenant.id, "COMPANY", company.id),
+    getTasks(ctx.tenant.id, { relatedEntityType: "COMPANY", relatedEntityId: company.id }),
+    getActivities(ctx.tenant.id, {
+      OR: [
+        { entityType: "COMPANY", entityId: company.id },
+        { entityType: "PERSON", entityId: { in: company.people.map((p) => p.id) } },
+        { entityType: "LEAD", entityId: { in: company.leads.map((l) => l.id) } },
+      ],
+    }),
+  ]);
 
-  return <CompanyDetailClient initialCompany={company} tenantSlug={tenantSlug} />;
+  const { people, leads, ...fields } = company;
+
+  // Facturación module: invoices & quotes issued to this company.
+  const billing = isBillingInstalled(ctx.tenant);
+  const canCreate = permissionsFor(ctx.membership).canCreate;
+  const billingDocs = billing
+    ? (await prisma.invoice.findMany({ where: { tenantId: ctx.tenant.id, companyId: company.id }, select: listSelect, orderBy: { createdAt: "desc" } })).map(toListItem)
+    : [];
+
+  return (
+    <CompanyRecord
+      tenantSlug={tenantSlug}
+      company={JSON.parse(JSON.stringify(fields))}
+      people={people.map((p) => ({ id: p.id, name: personName(p), jobTitle: p.jobTitle, email: p.email }))}
+      leads={leads.map((l) => ({ id: l.id, name: l.name, status: l.status, value: l.value, currency: l.currency }))}
+      members={members}
+      notes={notes}
+      tasks={tasks}
+      activities={activities}
+      currentUserId={ctx.userId}
+      permissions={permissionsFor(ctx.membership)}
+      extraTabs={
+        billing
+          ? [
+              {
+                id: "billing",
+                label: "Facturas",
+                count: billingDocs.length,
+                content: (
+                  <RecordBillingTab
+                    tenantSlug={tenantSlug}
+                    docs={billingDocs}
+                    empty="Esta empresa no tiene facturas ni presupuestos todavía."
+                    actions={
+                      canCreate
+                        ? [
+                            { href: `/${tenantSlug}/billing/new?kind=quote&companyId=${company.id}`, label: "Presupuesto" },
+                            { href: `/${tenantSlug}/billing/new?kind=invoice&companyId=${company.id}`, label: "Factura", primary: true },
+                          ]
+                        : []
+                    }
+                  />
+                ),
+              },
+            ]
+          : undefined
+      }
+    />
+  );
 }

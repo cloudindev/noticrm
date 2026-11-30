@@ -1,4 +1,7 @@
+"use client";
+
 import React, { useState, useEffect, useRef } from 'react';
+import { globalSearch, type SearchHit } from '@/features/records/actions';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
@@ -41,24 +44,32 @@ export interface UserItem {
 }
 
 interface InlineTaskCreatorProps {
+  tenantSlug: string;
+  members: UserItem[];
+  currentUserId: string;
+  defaultRecord?: RecordItem | null;
   onClose: () => void;
-  onSave: (title: string, createMore: boolean, assigneeId?: string, recordId?: string, recordType?: string, selectedDate?: Date) => void;
+  onSave: (title: string, createMore: boolean, assigneeId?: string, recordId?: string, recordType?: string, selectedDate?: Date, recordName?: string) => void;
 }
 
-const MOCK_USERS: UserItem[] = [
-  { id: '1', name: "Luis S.", email: "luis@noticrm.com", initials: "LS", avatar: "" },
-  { id: '2', name: "Alvaro Sanz", email: "alvaro@noticrm.com", initials: "AS", avatar: "" },
-  { id: '3', name: "Maria Garcia", email: "maria@noticrm.com", initials: "MG", avatar: "" },
-];
+const hitToRecord = (h: SearchHit): RecordItem => ({ id: h.id, name: h.title, domain: h.subtitle ?? undefined, type: h.type });
 
-const MOCK_RECORDS: RecordItem[] = [
-  { id: 'c1', name: "Intercom", domain: "intercom.com", type: 'COMPANY' },
-  { id: 'c2', name: "United Airlines", domain: "united.com", type: 'COMPANY' },
-  { id: 'c3', name: "LVMH", domain: "lvmh.com", type: 'COMPANY' },
-  { id: 'c4', name: "Microsoft", domain: "microsoft.com", type: 'COMPANY' },
-  { id: 'p1', name: "Steve Jobs", domain: "Apple", type: 'PERSON' },
-  { id: 'l1', name: "Renovación 2026", domain: "SaaS", type: 'LEAD' },
-];
+/** Debounced server search over the workspace's records. */
+function useRecordSearch(tenantSlug: string, query: string) {
+  const [results, setResults] = useState<RecordItem[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const handle = setTimeout(async () => {
+      const hits = await globalSearch(tenantSlug, query || "a");
+      if (!cancelled) setResults(hits.map(hitToRecord));
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [tenantSlug, query]);
+  return results;
+}
 
 const getRecordIcon = (type: string) => {
   switch (type) {
@@ -69,16 +80,17 @@ const getRecordIcon = (type: string) => {
   }
 };
 
-export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
+export function InlineTaskCreator({ tenantSlug, members, currentUserId, defaultRecord, onClose, onSave }: InlineTaskCreatorProps) {
   const [title, setTitle] = useState('');
   const [createMore, setCreateMore] = useState(false);
   const [date, setDate] = useState<Date | undefined>(new Date());
   
-  const [assignee, setAssignee] = useState<UserItem | null>(MOCK_USERS[0]);
-  const [record, setRecord] = useState<RecordItem | null>(null);
+  const [assignee, setAssignee] = useState<UserItem | null>(members.find(m => m.id === currentUserId) ?? members[0] ?? null);
+  const [record, setRecord] = useState<RecordItem | null>(defaultRecord ?? null);
   
   const [openAssignee, setOpenAssignee] = useState(false);
   const [openRecord, setOpenRecord] = useState(false);
+  const [recordQuery, setRecordQuery] = useState('');
 
   // Mentions logic
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -93,7 +105,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
       if (e.key === 'Escape') onClose();
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         if (title.trim()) {
-          onSave(title, createMore, assignee?.id, record?.id, record?.type, date);
+          onSave(title, createMore, assignee?.id, record?.id, record?.type, date, record?.name);
           if (createMore) setTitle('');
         }
       }
@@ -118,7 +130,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
     }
   };
 
-  const handleMentionSelect = (type: 'USER' | 'RECORD', item: any) => {
+  const handleMentionSelect = (type: 'USER' | 'RECORD', item: UserItem | RecordItem) => {
     // Replace the @query part of the title with the name (or just clear the @ word and set the state)
     // usually users expect the name to become a blue pill, but plain text " @Name " is also okay.
     const replaceRegex = /(?:^|\s)@(\S*)$/;
@@ -137,7 +149,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
 
   const handleSaveClick = () => {
     if (title.trim()) {
-      onSave(title, createMore, assignee?.id, record?.id, record?.type, date);
+      onSave(title, createMore, assignee?.id, record?.id, record?.type, date, record?.name);
       if (createMore) {
         setTitle('');
         inputRef.current?.focus();
@@ -147,8 +159,10 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
 
   // Filter mentions
   const lcQuery = (mentionQuery || '').toLowerCase();
-  const mentionedUsers = MOCK_USERS.filter(u => u.name.toLowerCase().includes(lcQuery) || u.email.toLowerCase().includes(lcQuery));
-  const mentionedRecords = MOCK_RECORDS.filter(r => r.name.toLowerCase().includes(lcQuery) || (r.domain && r.domain.toLowerCase().includes(lcQuery)));
+  const mentionedUsers = members.filter(u => u.name.toLowerCase().includes(lcQuery) || u.email.toLowerCase().includes(lcQuery));
+  const mentionResults = useRecordSearch(tenantSlug, showMentions ? (mentionQuery || '') : '');
+  const mentionedRecords = showMentions ? mentionResults : [];
+  const recordResults = useRecordSearch(tenantSlug, openRecord ? recordQuery : '');
 
   return (
     <div className="flex flex-col rounded-xl border border-border/80 bg-card shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden">
@@ -187,7 +201,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
             className="w-[300px] p-0" 
             align="start"
           >
-            <Command>
+            <Command shouldFilter={false}>
               <CommandList>
                 {mentionedUsers.length === 0 && mentionedRecords.length === 0 && (
                   <CommandEmpty>No se encontraron resultados.</CommandEmpty>
@@ -196,7 +210,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
                 {mentionedUsers.length > 0 && (
                   <CommandGroup heading="Usuarios">
                     {mentionedUsers.map(user => (
-                      <CommandItem key={user.id} onSelect={() => handleMentionSelect('USER', user)} className="text-xs py-1.5 cursor-pointer">
+                      <CommandItem key={user.id} value={`user-${user.id}`} onSelect={() => handleMentionSelect('USER', user)} className="text-xs py-1.5 cursor-pointer">
                         <Avatar className="h-5 w-5 mr-2">
                           <AvatarFallback className="text-[9px] bg-[#00a4ef] text-white">{user.initials}</AvatarFallback>
                         </Avatar>
@@ -212,7 +226,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
                 {mentionedRecords.length > 0 && (
                   <CommandGroup heading="Registros">
                     {mentionedRecords.map(rec => (
-                      <CommandItem key={rec.id} onSelect={() => handleMentionSelect('RECORD', rec)} className="text-xs py-1.5 cursor-pointer flex justify-between group">
+                      <CommandItem key={`${rec.type}-${rec.id}`} value={`${rec.type}-${rec.id}`} onSelect={() => handleMentionSelect('RECORD', rec)} className="text-xs py-1.5 cursor-pointer flex justify-between group">
                         <div className="flex items-center shrink-0 min-w-0 pr-4">
                           <div className="flex h-5 w-5 items-center justify-center rounded-sm text-foreground bg-muted shrink-0 mr-2 border border-border/40 font-bold overflow-hidden">
                             {rec.name.charAt(0)}
@@ -263,7 +277,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
                   
                   <div className="mt-auto pt-2 mt-4">
                     <Button variant="ghost" size="sm" className="justify-start w-full h-7 text-xs font-medium px-2 text-red-500 hover:text-red-600 hover:bg-red-50" onClick={() => setDate(undefined)}>
-                      Borrar prioridad
+                      Sin fecha
                     </Button>
                   </div>
                 </div>
@@ -274,8 +288,8 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
                     onSelect={setDate}
                     initialFocus
                     captionLayout="dropdown"
-                    fromYear={2026}
-                    toYear={2050}
+                    fromYear={new Date().getFullYear() - 1}
+                    toYear={new Date().getFullYear() + 10}
                     className="bg-transparent"
                   />
                 </div>
@@ -287,7 +301,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
             <PopoverTrigger>
               <div role="button" tabIndex={0} className="inline-flex cursor-pointer items-center justify-center h-8 gap-1.5 text-muted-foreground px-2.5 text-xs font-medium rounded-md hover:bg-muted/80 bg-muted/40 transition-colors">
                 <UserIcon size={14} />
-                {assignee ? (assignee.name === "Alvaro Sanz" || assignee.name === "Luis S." ? `@ Asignado a ti` : `@ ${assignee.name}`) : "Asignar a"}
+                {assignee ? (assignee.id === currentUserId ? `@ Asignado a ti` : `@ ${assignee.name}`) : "Asignar a"}
               </div>
             </PopoverTrigger>
             <PopoverContent className="w-[240px] p-0" align="start">
@@ -296,7 +310,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
                 <CommandList>
                   <CommandEmpty>No hay usuarios.</CommandEmpty>
                   <CommandGroup>
-                    {MOCK_USERS.map((user) => (
+                    {members.map((user) => (
                       <CommandItem
                         key={user.id}
                         value={user.name}
@@ -307,6 +321,7 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
                         className="text-xs cursor-pointer py-1.5"
                       >
                         <Avatar className="h-5 w-5 mr-2">
+                          {user.avatar && <AvatarImage src={user.avatar} alt={user.name} />}
                           <AvatarFallback className="text-[9px] bg-primary/10 text-primary">{user.initials}</AvatarFallback>
                         </Avatar>
                         <span className="font-medium mr-2">{user.name}</span>
@@ -328,15 +343,20 @@ export function InlineTaskCreator({ onClose, onSave }: InlineTaskCreatorProps) {
               </div>
             </PopoverTrigger>
             <PopoverContent className="w-[280px] p-0" align="start">
-              <Command>
-                <CommandInput placeholder="Buscar empresa, persona o lead..." className="h-9 text-xs" />
+              <Command shouldFilter={false}>
+                <CommandInput placeholder="Buscar empresa, persona u oportunidad..." className="h-9 text-xs" value={recordQuery} onValueChange={setRecordQuery} />
                 <CommandList>
                   <CommandEmpty>No hay coincidencias.</CommandEmpty>
                   <CommandGroup>
-                    {MOCK_RECORDS.map((rec) => (
+                    {record && (
+                      <CommandItem value="__none" onSelect={() => { setRecord(null); setOpenRecord(false); }} className="text-xs cursor-pointer py-1.5 text-muted-foreground">
+                        Quitar registro
+                      </CommandItem>
+                    )}
+                    {recordResults.map((rec) => (
                       <CommandItem
-                        key={rec.id}
-                        value={rec.name}
+                        key={`${rec.type}-${rec.id}`}
+                        value={`${rec.type}-${rec.id}`}
                         onSelect={() => {
                           setRecord(rec);
                           setOpenRecord(false);

@@ -1,0 +1,413 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
+import { Check, ChevronDown, ExternalLink } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
+import { entityPath, formatMoney, type EntityType } from "@/lib/crm-client";
+import type { MemberItem } from "@/lib/queries";
+import type { FieldDef } from "../fields";
+import { updateRecordField } from "../actions";
+import { EntityIcon, RecordPicker } from "./record-picker";
+
+export type RelationNames = Record<string, string>; // id -> display name
+
+type Values = Record<string, unknown>;
+
+interface Props {
+  tenantSlug: string;
+  entityType: EntityType;
+  recordId: string;
+  fields: FieldDef[];
+  values: Values;
+  members: MemberItem[];
+  relationNames?: RelationNames;
+  canEdit: boolean;
+  onChange?: (field: string, value: unknown) => void;
+}
+
+export function RecordAttributes(props: Props) {
+  const groups: { name: string; fields: FieldDef[] }[] = [];
+  for (const f of props.fields.filter((f) => f.type !== "textarea")) {
+    const g = f.group ?? "Detalles";
+    let group = groups.find((x) => x.name === g);
+    if (!group) groups.push((group = { name: g, fields: [] }));
+    group.fields.push(f);
+  }
+  return (
+    <div className="space-y-7">
+      {groups.map((g) => (
+        <div key={g.name} className="space-y-2">
+          <h4 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{g.name}</h4>
+          <div className="space-y-0.5">
+            {g.fields.map((f) => (
+              <AttributeRow key={f.key} def={f} {...props} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function useFieldSaver({ tenantSlug, entityType, recordId, values, onChange }: Props, field: string) {
+  const [value, setValue] = useState<unknown>(values[field] ?? null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setValue(values[field] ?? null), [values, field]);
+
+  const save = async (next: unknown) => {
+    const prev = value;
+    const normalized = next === "" ? null : next;
+    if ((normalized ?? null) === (prev ?? null)) return true;
+    setValue(normalized);
+    setSaving(true);
+    const res = await updateRecordField(tenantSlug, entityType, recordId, field, normalized);
+    setSaving(false);
+    if ("error" in res) {
+      toast.error(res.error);
+      setValue(prev);
+      return false;
+    }
+    setValue(res.value ?? null);
+    onChange?.(field, res.value ?? null);
+    return true;
+  };
+  return { value, save, saving };
+}
+
+const rowCls = "grid grid-cols-[118px_1fr] items-center min-h-[34px] gap-2 text-[13px]";
+const valueBtnCls =
+  "w-full min-h-[30px] text-left px-2 -ml-2 rounded-md border border-transparent hover:border-border/70 hover:bg-muted/40 transition-colors flex items-center gap-1.5 truncate disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default";
+
+function Empty({ canEdit }: { canEdit: boolean }) {
+  return <span className="text-muted-foreground/50">{canEdit ? "Añadir…" : "—"}</span>;
+}
+
+function AttributeRow(props: Props & { def: FieldDef }) {
+  const { def } = props;
+  return (
+    <div className={rowCls}>
+      <span className="text-muted-foreground truncate" title={def.label}>
+        {def.label}
+      </span>
+      <div className="min-w-0">
+        {def.type === "select" ? (
+          <SelectValue {...props} />
+        ) : def.type === "user" ? (
+          <UserValue {...props} />
+        ) : def.type === "company" || def.type === "person" ? (
+          <RelationValue {...props} />
+        ) : (
+          <InputValue {...props} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function displayValue(def: FieldDef, value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
+  switch (def.type) {
+    case "currency":
+      return formatMoney(Number(value));
+    case "percent":
+      return `${value}%`;
+    case "date":
+      return format(new Date(String(value)), "d MMM yyyy", { locale: es });
+    case "url":
+      return String(value).replace(/^https?:\/\//, "").replace(/\/$/, "");
+    default:
+      return String(value);
+  }
+}
+
+function toInputValue(def: FieldDef, value: unknown) {
+  if (value === null || value === undefined) return "";
+  if (def.type === "date") return String(value).slice(0, 10);
+  return String(value);
+}
+
+function InputValue(props: Props & { def: FieldDef }) {
+  const { def, canEdit } = props;
+  const { value, save, saving } = useFieldSaver(props, def.key);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.focus();
+  }, [editing]);
+
+  const start = () => {
+    if (!canEdit) return;
+    setDraft(toInputValue(def, value));
+    setEditing(true);
+  };
+  const commit = async () => {
+    const ok = await save(draft.trim());
+    if (ok) setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        type={def.type === "date" ? "date" : def.type === "email" ? "email" : "text"}
+        inputMode={def.type === "number" || def.type === "currency" || def.type === "percent" ? "decimal" : undefined}
+        value={draft}
+        placeholder={def.placeholder}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") setEditing(false);
+        }}
+        disabled={saving}
+        className="w-full h-[30px] px-2 -ml-2 rounded-md border border-[#2f6bff]/60 ring-2 ring-[#2f6bff]/15 bg-background outline-none text-[13px]"
+      />
+    );
+  }
+
+  const shown = displayValue(def, value);
+  const href =
+    shown && def.type === "email"
+      ? `mailto:${value}`
+      : shown && def.type === "phone"
+        ? `tel:${value}`
+        : shown && def.type === "url"
+          ? String(value)
+          : null;
+
+  return (
+    <div className="group/val flex items-center gap-1 min-w-0">
+      <button type="button" onClick={start} disabled={!canEdit} className={cn(valueBtnCls, "font-medium")}>
+        {shown ? <span className="truncate">{shown}</span> : <Empty canEdit={canEdit} />}
+      </button>
+      {href && (
+        <a
+          href={href}
+          target={def.type === "url" ? "_blank" : undefined}
+          rel="noreferrer"
+          className="opacity-0 group-hover/val:opacity-100 text-muted-foreground hover:text-foreground shrink-0"
+          title="Abrir"
+        >
+          <ExternalLink size={13} />
+        </a>
+      )}
+    </div>
+  );
+}
+
+function OptionList({
+  options,
+  selected,
+  onPick,
+  allowClear,
+  search,
+}: {
+  options: { value: string; label: string; icon?: React.ReactNode }[];
+  selected: string | null;
+  onPick: (v: string | null) => void;
+  allowClear: boolean;
+  search?: boolean;
+}) {
+  return (
+    <Command>
+      {search && <CommandInput placeholder="Buscar…" className="h-9 text-xs" />}
+      <CommandList>
+        <CommandGroup>
+          {allowClear && selected && (
+            <CommandItem value="__clear" onSelect={() => onPick(null)} className="text-xs text-muted-foreground cursor-pointer">
+              Quitar
+            </CommandItem>
+          )}
+          {options.map((o) => (
+            <CommandItem key={o.value} value={o.label} onSelect={() => onPick(o.value)} className="text-xs cursor-pointer gap-2">
+              {o.icon}
+              <span className="truncate">{o.label}</span>
+              {o.value === selected && <Check size={14} className="ml-auto" />}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+}
+
+function SelectValue(props: Props & { def: FieldDef }) {
+  const { def, canEdit } = props;
+  const { value, save } = useFieldSaver(props, def.key);
+  const [open, setOpen] = useState(false);
+  const label = def.options?.find((o) => o.value === value)?.label;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger disabled={!canEdit} className={valueBtnCls}>
+        {label ? (
+          <span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium border border-border/50">{label}</span>
+        ) : (
+          <Empty canEdit={canEdit} />
+        )}
+        {canEdit && <ChevronDown size={12} className="ml-auto text-muted-foreground opacity-60" />}
+      </PopoverTrigger>
+      <PopoverContent className="w-[220px] p-0" align="start">
+        <OptionList
+          options={def.options ?? []}
+          selected={(value as string) ?? null}
+          allowClear={!def.required}
+          onPick={async (v) => {
+            setOpen(false);
+            await save(v);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function UserValue(props: Props & { def: FieldDef }) {
+  const { def, canEdit, members } = props;
+  const { value, save } = useFieldSaver(props, def.key);
+  const [open, setOpen] = useState(false);
+  const member = members.find((m) => m.id === value);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger disabled={!canEdit} className={valueBtnCls}>
+        {member ? (
+          <>
+            <Avatar className="h-5 w-5">
+              {member.avatar && <AvatarImage src={member.avatar} alt={member.name} />}
+              <AvatarFallback className="text-[9px] bg-[#00a4ef] text-white">{member.initials}</AvatarFallback>
+            </Avatar>
+            <span className="truncate font-medium">{member.name}</span>
+          </>
+        ) : (
+          <Empty canEdit={canEdit} />
+        )}
+      </PopoverTrigger>
+      <PopoverContent className="w-[240px] p-0" align="start">
+        <OptionList
+          search
+          options={members.map((m) => ({
+            value: m.id,
+            label: m.name,
+            icon: (
+              <Avatar className="h-5 w-5">
+                {m.avatar && <AvatarImage src={m.avatar} alt={m.name} />}
+                <AvatarFallback className="text-[9px] bg-[#00a4ef] text-white">{m.initials}</AvatarFallback>
+              </Avatar>
+            ),
+          }))}
+          selected={(value as string) ?? null}
+          allowClear
+          onPick={async (v) => {
+            setOpen(false);
+            await save(v);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function RelationValue(props: Props & { def: FieldDef }) {
+  const { def, canEdit, tenantSlug, relationNames } = props;
+  const { value, save } = useFieldSaver(props, def.key);
+  const type: EntityType = def.type === "company" ? "COMPANY" : "PERSON";
+  const [names, setNames] = useState<RelationNames>(relationNames ?? {});
+  useEffect(() => setNames((n) => ({ ...n, ...(relationNames ?? {}) })), [relationNames]);
+  const id = (value as string) ?? null;
+  const name = id ? names[id] : null;
+
+  return (
+    <div className="group/val flex items-center gap-1 min-w-0">
+      <RecordPicker
+        tenantSlug={tenantSlug}
+        types={[type]}
+        selectedId={id}
+        disabled={!canEdit}
+        placeholder={type === "COMPANY" ? "Buscar empresa…" : "Buscar persona…"}
+        triggerClassName={valueBtnCls}
+        trigger={
+          id ? (
+            <>
+              <EntityIcon type={type} size={9} />
+              <span className="truncate font-medium">{name ?? "Ver registro"}</span>
+            </>
+          ) : (
+            <Empty canEdit={canEdit} />
+          )
+        }
+        onSelect={async (hit) => {
+          if (hit) setNames((n) => ({ ...n, [hit.id]: hit.title }));
+          await save(hit?.id ?? null);
+        }}
+      />
+      {id && (
+        <Link
+          href={entityPath(tenantSlug, type, id)}
+          className="opacity-0 group-hover/val:opacity-100 text-muted-foreground hover:text-foreground shrink-0"
+          title="Abrir registro"
+        >
+          <ExternalLink size={13} />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** Large inline-editable description (textarea field). */
+export function EditableDescription(props: Props & { field: string; placeholder?: string }) {
+  const { canEdit, field } = props;
+  const { value, save, saving } = useFieldSaver(props, field);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  if (editing) {
+    return (
+      <div className="space-y-2">
+        <textarea
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={5}
+          className="w-full rounded-lg border border-[#2f6bff]/50 ring-2 ring-[#2f6bff]/10 bg-background p-3 text-sm outline-none resize-y"
+          placeholder={props.placeholder}
+        />
+        <div className="flex gap-2 justify-end">
+          <button type="button" className="text-xs px-3 h-7 rounded-md hover:bg-muted" onClick={() => setEditing(false)}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            className="text-xs px-3 h-7 rounded-md bg-[#2f6bff] text-white hover:bg-[#1a55e8] disabled:opacity-60"
+            onClick={async () => {
+              if (await save(draft.trim())) setEditing(false);
+            }}
+          >
+            Guardar
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      disabled={!canEdit}
+      onClick={() => {
+        setDraft((value as string) ?? "");
+        setEditing(true);
+      }}
+      className="w-full text-left rounded-lg border border-transparent hover:border-border/60 hover:bg-muted/30 p-3 -m-3 text-sm whitespace-pre-wrap leading-relaxed disabled:hover:bg-transparent disabled:hover:border-transparent"
+    >
+      {(value as string) || <span className="text-muted-foreground/60">{canEdit ? props.placeholder ?? "Añadir descripción…" : "Sin descripción"}</span>}
+    </button>
+  );
+}

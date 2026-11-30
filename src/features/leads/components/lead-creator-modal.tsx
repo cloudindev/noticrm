@@ -12,6 +12,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { createLead } from "../actions";
+import { LEAD_SOURCES, LEAD_STAGES } from "../constants";
 import { toast } from "sonner";
 import { Target, Loader2, Building, User, Check, ChevronsUpDown, Calendar as CalendarIcon, DollarSign } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -27,9 +28,11 @@ interface LeadCreatorModalProps {
   tenantSlug: string;
   companies: { id: string; name: string; logoUrl?: string | null }[];
   people: { id: string; name: string; lastName: string | null; companyId: string | null }[];
+  defaultCompanyId?: string;
+  defaultPersonId?: string;
 }
 
-export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, people }: LeadCreatorModalProps) {
+export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, people, defaultCompanyId, defaultPersonId }: LeadCreatorModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
@@ -43,12 +46,15 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
   useEffect(() => {
     if (!open) {
       setIsSubmitting(false);
-      setSelectedCompanyId(null);
-      setSelectedPersonId(null);
+      setSelectedCompanyId(defaultCompanyId ?? null);
+      setSelectedPersonId(defaultPersonId ?? null);
       setDate(undefined);
       if (formRef.current) formRef.current.reset();
+    } else {
+      if (defaultCompanyId) setSelectedCompanyId(defaultCompanyId);
+      if (defaultPersonId) setSelectedPersonId(defaultPersonId);
     }
-  }, [open]);
+  }, [open, defaultCompanyId, defaultPersonId]);
 
   // Filter people based on selected company if applicable
   const availablePeople = selectedCompanyId 
@@ -64,10 +70,10 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
     if (selectedPersonId) formData.append("personId", selectedPersonId);
     if (date) formData.append("dueDate", date.toISOString());
 
-    const { error } = await createLead(tenantSlug, formData);
+    const res = await createLead(tenantSlug, formData);
 
-    if (error) {
-      toast.error(error);
+    if ("error" in res) {
+      toast.error(res.error);
     } else {
       toast.success("Oportunidad creada con éxito");
       onOpenChange(false);
@@ -97,6 +103,26 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
               <Input id="name" name="name" placeholder="Ej. Renovación de software" required />
             </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-1.5">
+                <Label htmlFor="status">Fase</Label>
+                <select id="status" name="status" defaultValue="PROSPECTING" className="w-full h-9 rounded-lg border border-input bg-background px-2 text-sm">
+                  {LEAD_STAGES.filter((s) => s.id !== "WON" && s.id !== "LOST").map((s) => (
+                    <option key={s.id} value={s.id}>{s.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="source">Origen</Label>
+                <select id="source" name="source" defaultValue="" className="w-full h-9 rounded-lg border border-input bg-background px-2 text-sm">
+                  <option value="">Sin especificar</option>
+                  {LEAD_SOURCES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
               <div className="space-y-1.5">
                 <Label>Empresa Cliente</Label>
@@ -120,7 +146,7 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
                     )}
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </PopoverTrigger>
-                  <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                  <PopoverContent className="w-(--anchor-width) p-0" align="start">
                     <Command>
                       <CommandInput placeholder="Buscar empresa..." />
                       <CommandList>
@@ -162,7 +188,7 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
                     )}
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </PopoverTrigger>
-                  <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                  <PopoverContent className="w-(--anchor-width) p-0" align="start">
                     <Command>
                       <CommandInput placeholder="Buscar persona..." />
                       <CommandList>

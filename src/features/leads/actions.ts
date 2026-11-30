@@ -1,75 +1,97 @@
 "use server";
 
-import { PrismaClient } from "@prisma/client";
-import { revalidatePath } from "next/cache";
-
-const prisma = new PrismaClient();
+import { prisma } from "@/lib/prisma";
+import { checkRecordLimit } from "@/lib/limits";
+import { actionError, requireActionContext } from "@/lib/tenant";
+import { assertEntityInTenant, clean, logActivity, revalidateTenant } from "@/lib/crm";
+import { deleteRecord, updateRecordField } from "@/features/records/actions";
+import { LEAD_SOURCES, isStage, stageProbability } from "./constants";
 
 export async function createLead(tenantSlug: string, formData: FormData) {
   try {
-    const tenant = await prisma.tenant.findUnique({
-      where: { slug: tenantSlug },
-    });
+    const ctx = await requireActionContext(tenantSlug, { section: "leads", operation: "create" });
+    try {
+      await checkRecordLimit(ctx.tenant.id);
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
 
-    if (!tenant) return { error: "Tenant not found" };
+    const f = (k: string) => clean(formData.get(k));
+    const name = f("name");
+    if (!name) return { error: "El nombre es obligatorio" };
+    const companyId = f("companyId");
+    const personId = f("personId");
+    if (companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", companyId);
+    if (personId) await assertEntityInTenant(ctx.tenant.id, "PERSON", personId);
 
-    const name = formData.get("name") as string;
-    const companyId = formData.get("companyId") as string | null;
-    const personId = formData.get("personId") as string | null;
-    const value = parseFloat(formData.get("value") as string) || 0;
-    const dueDateStr = formData.get("dueDate") as string | null;
-    const notes = formData.get("notes") as string | null;
-
-    if (!name) return { error: "Name is required" };
+    const rawValue = f("value");
+    const value = rawValue ? Number(rawValue.replace(",", ".")) : null;
+    if (value !== null && (!Number.isFinite(value) || value < 0)) return { error: "Valor no válido" };
+    const dueDateStr = f("dueDate");
+    const dueDate = dueDateStr ? new Date(dueDateStr) : null;
+    if (dueDate && Number.isNaN(dueDate.getTime())) return { error: "Fecha no válida" };
+    const status = f("status") && isStage(f("status")!) ? f("status")! : "PROSPECTING";
+    const source = f("source") && LEAD_SOURCES.includes(f("source")!) ? f("source") : null;
 
     const lead = await prisma.lead.create({
       data: {
-        tenantId: tenant.id,
+        tenantId: ctx.tenant.id,
+        ownerId: ctx.userId,
         name,
-        companyId: companyId || null,
-        personId: personId || null,
-        status: "PROSPECTING", // Initial Status
+        companyId,
+        personId,
+        status,
+        source,
         value,
-        notes,
-        dueDate: dueDateStr ? new Date(dueDateStr) : null,
+        probability: stageProbability(status),
+        notes: f("notes"),
+        dueDate,
       },
     });
 
-    revalidatePath(`/${tenantSlug}/leads`);
+    await logActivity({
+      tenantId: ctx.tenant.id,
+      entityType: "LEAD",
+      entityId: lead.id,
+      type: "CREATED",
+      actorId: ctx.userId,
+      summary: "creó la oportunidad",
+    });
+    if (companyId) {
+      await logActivity({
+        tenantId: ctx.tenant.id,
+        entityType: "COMPANY",
+        entityId: companyId,
+        type: "LINKED",
+        actorId: ctx.userId,
+        summary: `abrió la oportunidad ${name}`,
+        data: { leadId: lead.id },
+      });
+    }
+    revalidateTenant(tenantSlug);
     return { success: true, leadId: lead.id };
-  } catch (error: any) {
-    console.error("Error creating lead:", error);
-    return { error: error.message || "Failed to create lead" };
+  } catch (err) {
+    return actionError(err, "No se pudo crear la oportunidad");
   }
 }
 
 export async function updateLeadStage(tenantSlug: string, leadId: string, newStage: string) {
-  try {
-    await prisma.lead.update({
-      where: { id: leadId },
-      data: { status: newStage }
-    });
-    
-    // Create an automated task/note representing the activity transition if needed.
-    // For now we just update status.
-    revalidatePath(`/${tenantSlug}/leads`);
-    revalidatePath(`/${tenantSlug}/leads/${leadId}`);
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error updating lead stage:", error);
-    return { error: error.message || "Failed to update lead stage" };
-  }
+  const res = await updateRecordField(tenantSlug, "LEAD", leadId, "status", newStage);
+  return "error" in res ? { error: res.error } : { success: true };
 }
 
 export async function deleteLead(tenantSlug: string, leadId: string) {
-  try {
-    await prisma.lead.delete({
-      where: { id: leadId },
-    });
-    revalidatePath(`/${tenantSlug}/leads`);
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error deleting lead:", error);
-    return { error: error.message || "Failed to delete lead" };
-  }
+  return deleteRecord(tenantSlug, "LEAD", leadId);
+}
+
+/** Kept for completeness: returns the open pipeline for the workspace. */
+export async function getPipelineSummary(tenantSlug: string) {
+  const ctx = await requireActionContext(tenantSlug, { section: "leads" });
+  const rows = await prisma.lead.groupBy({
+    by: ["status"],
+    where: { tenantId: ctx.tenant.id },
+    _count: { _all: true },
+    _sum: { value: true },
+  });
+  return rows.map((r) => ({ status: r.status, count: r._count._all, value: r._sum.value ?? 0 }));
 }

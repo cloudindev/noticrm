@@ -1,235 +1,180 @@
 "use server";
 
-import { PrismaClient } from "@prisma/client";
-import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
-import { getS3Client, getPublicS3Url } from "@/lib/s3";
+import bcrypt from "bcryptjs";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { prisma } from "@/lib/prisma";
+import { getPublicS3Url, getS3Client } from "@/lib/s3";
+import { revalidateTenant, EMAIL_RE } from "@/lib/crm";
+import { AccessError, actionError, requireActionContext } from "@/lib/tenant";
 
-const prisma = new PrismaClient();
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+};
+
+class UserError extends Error {}
+
+/** Validates an uploaded image and stores it in S3, returning its public URL. */
+async function uploadImage(formData: FormData, keyPrefix: string) {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) throw new UserError("No se ha recibido ninguna imagen.");
+  const ext = IMAGE_TYPES[file.type];
+  if (!ext) throw new UserError("Formato no admitido. Usa PNG, JPG, GIF o WebP.");
+  if (file.size > MAX_IMAGE_BYTES) throw new UserError("La imagen no puede superar los 5 MB.");
+  if (!process.env.S3_ACCESS_KEY || !process.env.S3_SECRET_KEY) {
+    throw new UserError("El almacenamiento de archivos no está configurado. No se pueden subir imágenes.");
+  }
+
+  const key = `${keyPrefix}-${Date.now()}.${ext}`;
+  try {
+    await getS3Client().send(
+      new PutObjectCommand({
+        Bucket: process.env.S3_BUCKET_NAME || "principal-bucket-e10q",
+        Key: key,
+        Body: Buffer.from(await file.arrayBuffer()),
+        ContentType: file.type,
+      })
+    );
+  } catch (err) {
+    console.error("S3 upload failed", err);
+    throw new UserError("No se pudo subir la imagen al almacenamiento. Inténtalo de nuevo más tarde.");
+  }
+  return getPublicS3Url(key);
+}
+
+function fail(err: unknown, fallback: string) {
+  if (err instanceof UserError) return { error: err.message };
+  return actionError(err, fallback);
+}
+
+// ------------------------------------------------------------------ Profile (per user)
 
 export async function updateProfileAvatar(tenantSlug: string, formData: FormData) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const file = formData.get("file") as File;
-    if (!file) throw new Error("No file provided");
-
-    // Validate size (e.g. max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      throw new Error("File size must be less than 5MB");
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-    
-    // Create unique file key: users/{userId}/avatar-{timestamp}.ext
-    const extension = file.name.split('.').pop() || 'png';
-    const timestamp = Date.now();
-    const key = `users/${session.user.id}/avatar-${timestamp}.${extension}`;
-
-    // Upload to S3
-    const putCommand = new PutObjectCommand({
-      Bucket: process.env['S3_BUCKET_NAME'] || 'principal-bucket-e10q',
-      Key: key,
-      Body: buffer,
-      ContentType: file.type,
-      // For general public buckets, setting ACL to public-read is common if supported,
-      // but 'Visibility Mapping' from the image says the bucket is public by default.
-    });
-
-    const s3 = getS3Client();
-    await s3.send(putCommand);
-
-    const publicUrl = getPublicS3Url(key);
-
-    // Update the database
-    await prisma.user.update({
-      where: { id: session.user.id },
-      data: { image: publicUrl },
-    });
-
-    revalidatePath(`/${tenantSlug}/settings/profile`);
-    
-    return { success: true, url: publicUrl };
-  } catch (error: any) {
-    console.error("Error updating avatar:", error);
-    return { error: error.message };
+    const ctx = await requireActionContext(tenantSlug);
+    const url = await uploadImage(formData, `users/${ctx.userId}/avatar`);
+    await prisma.user.update({ where: { id: ctx.userId }, data: { image: url } });
+    revalidateTenant(tenantSlug);
+    return { success: true as const, url };
+  } catch (err) {
+    return fail(err, "No se pudo actualizar la foto de perfil.");
   }
 }
+
+export async function removeProfileAvatar(tenantSlug: string) {
+  try {
+    const ctx = await requireActionContext(tenantSlug);
+    await prisma.user.update({ where: { id: ctx.userId }, data: { image: null } });
+    revalidateTenant(tenantSlug);
+    return { success: true as const };
+  } catch (err) {
+    return fail(err, "No se pudo eliminar la foto de perfil.");
+  }
+}
+
+export async function updateProfileDetails(tenantSlug: string, input: { name: string; email: string }) {
+  try {
+    const ctx = await requireActionContext(tenantSlug);
+    const name = String(input.name ?? "").trim();
+    const email = String(input.email ?? "").trim().toLowerCase();
+    if (name.length < 2) return { error: "El nombre debe tener al menos 2 caracteres." };
+    if (!EMAIL_RE.test(email)) return { error: "Introduce un email válido." };
+
+    const current = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true } });
+    if (email !== current?.email) {
+      const taken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+      if (taken && taken.id !== ctx.userId) return { error: "Ese email ya lo usa otra cuenta." };
+    }
+
+    await prisma.user.update({ where: { id: ctx.userId }, data: { name, email } });
+    revalidateTenant(tenantSlug);
+    return { success: true as const, emailChanged: email !== current?.email };
+  } catch (err) {
+    return fail(err, "No se pudo actualizar el perfil.");
+  }
+}
+
+export async function changePassword(tenantSlug: string, input: { currentPassword: string; newPassword: string }) {
+  try {
+    const ctx = await requireActionContext(tenantSlug);
+    const next = String(input.newPassword ?? "");
+    if (next.length < 8) return { error: "La nueva contraseña debe tener al menos 8 caracteres." };
+    if (next.length > 72) return { error: "La contraseña no puede superar los 72 caracteres." };
+
+    const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { passwordHash: true } });
+    if (!user) return { error: "Usuario no encontrado." };
+    if (user.passwordHash) {
+      const ok = await bcrypt.compare(String(input.currentPassword ?? ""), user.passwordHash);
+      if (!ok) return { error: "La contraseña actual no es correcta." };
+      if (await bcrypt.compare(next, user.passwordHash)) return { error: "La nueva contraseña debe ser distinta de la actual." };
+    }
+
+    await prisma.user.update({ where: { id: ctx.userId }, data: { passwordHash: await bcrypt.hash(next, 12) } });
+    return { success: true as const };
+  } catch (err) {
+    return fail(err, "No se pudo cambiar la contraseña.");
+  }
+}
+
+// ------------------------------------------------------------------ Workspace (admins)
 
 export async function updateWorkspaceLogo(tenantSlug: string, formData: FormData) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const tenant = await prisma.tenant.findUnique({
-      where: { slug: tenantSlug },
-      include: { members: { where: { userId: session.user.id } } }
-    });
-
-    if (!tenant) return { error: "Espacio no encontrado." };
-    
-    const member = tenant.members[0];
-    if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) {
-      return { error: "No tienes permisos suficientes." };
-    }
-
-    const file = formData.get("file") as File;
-    if (!file) throw new Error("No file provided");
-
-    if (file.size > 5 * 1024 * 1024) {
-      throw new Error("File size must be less than 5MB");
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-    
-    const extension = file.name.split('.').pop() || 'png';
-    const timestamp = Date.now();
-    const key = `tenants/${tenant.id}/workspace-logo-${timestamp}.${extension}`;
-
-    const putCommand = new PutObjectCommand({
-      Bucket: process.env['S3_BUCKET_NAME'] || 'principal-bucket-e10q',
-      Key: key,
-      Body: buffer,
-      ContentType: file.type,
-    });
-
-    const s3 = getS3Client();
-    await s3.send(putCommand);
-
-    const publicUrl = getPublicS3Url(key);
-
-    await prisma.tenant.update({
-      where: { id: tenant.id },
-      data: { logoUrl: publicUrl },
-    });
-
-    revalidatePath(`/${tenantSlug}/settings/general`);
-    revalidatePath(`/${tenantSlug}/home`);
-    
-    return { success: true, url: publicUrl };
-  } catch (error: any) {
-    console.error("Error updating workspace logo:", error);
-    return { error: "Falló la subida de imagen." };
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const url = await uploadImage(formData, `tenants/${ctx.tenant.id}/workspace-logo`);
+    await prisma.tenant.update({ where: { id: ctx.tenant.id }, data: { logoUrl: url } });
+    revalidateTenant(tenantSlug);
+    return { success: true as const, url };
+  } catch (err) {
+    return fail(err, "No se pudo actualizar el logo.");
   }
 }
 
-
-export async function updateProfileDetails(tenantSlug: string, formData: FormData) {
+export async function removeWorkspaceLogo(tenantSlug: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const name = formData.get("name") as string;
-    const email = formData.get("email") as string;
-
-    if (!name || name.trim().length < 2) {
-      return { error: "Name must be at least 2 characters long." };
-    }
-    
-    // Basic email validation if changed
-    if (email) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
-        return { error: "Please provide a valid email address." };
-      }
-      
-      // Check for email collision
-      if (email !== session.user.email) {
-        const existing = await prisma.user.findUnique({ where: { email } });
-        if (existing) {
-          return { error: "This email is already taken by another account." };
-        }
-      }
-    }
-
-    await prisma.user.update({
-      where: { id: session.user.id },
-      data: { 
-        name,
-        ...(email && { email }) // update email if valid
-      },
-    });
-
-    revalidatePath(`/${tenantSlug}/settings/profile`);
-    
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error updating profile details:", error);
-    return { error: error.message || "Failed to update profile." };
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    await prisma.tenant.update({ where: { id: ctx.tenant.id }, data: { logoUrl: null } });
+    revalidateTenant(tenantSlug);
+    return { success: true as const };
+  } catch (err) {
+    return fail(err, "No se pudo eliminar el logo.");
   }
 }
 
 export async function updateGeneralSettings(tenantSlug: string, data: { name: string }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const tenant = await prisma.tenant.findUnique({
-      where: { slug: tenantSlug },
-      include: {
-        members: { where: { userId: session.user.id } }
-      }
-    });
-
-    if (!tenant) return { error: "Espacio de trabajo no encontrado." };
-    
-    // Only OWNER or ADMIN can update general settings
-    const member = tenant.members[0];
-    if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) {
-      return { error: "No tienes permisos suficientes." };
-    }
-
-    if (data.name.trim().length < 2) {
-      return { error: "El nombre debe tener al menos 2 caracteres." };
-    }
-
-    // Update
-    await prisma.tenant.update({
-      where: { id: tenant.id },
-      data: { name: data.name.trim() }
-    });
-
-    revalidatePath(`/${tenantSlug}/settings/general`);
-    revalidatePath(`/${tenantSlug}/home`);
-    
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error updating general settings:", error);
-    return { error: "Error inesperado al guardar los ajustes." };
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const name = String(data.name ?? "").trim();
+    if (name.length < 2) return { error: "El nombre debe tener al menos 2 caracteres." };
+    if (name.length > 80) return { error: "El nombre no puede superar los 80 caracteres." };
+    await prisma.tenant.update({ where: { id: ctx.tenant.id }, data: { name } });
+    revalidateTenant(tenantSlug);
+    return { success: true as const };
+  } catch (err) {
+    return fail(err, "No se pudieron guardar los ajustes.");
   }
 }
 
-export async function deleteWorkspaceAction(tenantSlug: string) {
+export async function deleteWorkspaceAction(tenantSlug: string, confirmName: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const tenant = await prisma.tenant.findUnique({
-      where: { slug: tenantSlug },
-      include: {
-        members: { where: { userId: session.user.id } }
-      }
-    });
-
-    if (!tenant) return { error: "Espacio de trabajo no encontrado." };
-    
-    // Solo el OWNER (o ADMIN genérico) puede borrar. Asumamos que el que tiene rol de ADMIN/OWNER
-    const member = tenant.members[0];
-    if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) {
-      return { error: "No tienes permisos suficientes para eliminar el espacio de trabajo." };
+    const ctx = await requireActionContext(tenantSlug);
+    if (ctx.membership.role !== "OWNER") throw new AccessError("Solo el propietario puede eliminar el espacio de trabajo.");
+    if (String(confirmName ?? "").trim() !== ctx.tenant.name.trim()) {
+      return { error: "El nombre escrito no coincide con el del espacio de trabajo." };
     }
 
-    // Cascade delete handles relationships
-    await prisma.tenant.delete({
-      where: { id: tenant.id }
+    // Relations cascade from Tenant (members, records, invoices…).
+    await prisma.tenant.delete({ where: { id: ctx.tenant.id } });
+    const other = await prisma.membership.findFirst({
+      where: { userId: ctx.userId },
+      orderBy: { createdAt: "asc" },
+      select: { tenant: { select: { slug: true } } },
     });
-
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error al eliminar espacio de trabajo:", error);
-    return { error: "Error inesperado al intentar borrar el espacio." };
+    return { success: true as const, redirectTo: other ? `/${other.tenant.slug}/home` : "/onboarding" };
+  } catch (err) {
+    return fail(err, "No se pudo eliminar el espacio de trabajo.");
   }
 }
-

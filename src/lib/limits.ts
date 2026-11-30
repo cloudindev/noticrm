@@ -1,11 +1,11 @@
-import { PrismaClient, PlanTier } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { PlanTier } from "@prisma/client";
 
-const prisma = new PrismaClient();
 
 export const PLAN_LIMITS = {
   [PlanTier.TRIAL]: { members: 3, records: 1000 },
   [PlanTier.SOLO]: { members: 1, records: 25000 },
-  [PlanTier.TEAM]: { members: 5, records: 2500000 },
+  [PlanTier.TEAM]: { members: 5, records: 250000 },
   [PlanTier.PRO]: { members: 12, records: 1000000 },
   [PlanTier.UNLIMITED]: { members: 999999, records: 999999999 },
 };

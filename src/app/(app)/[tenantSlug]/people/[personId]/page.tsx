@@ -1,0 +1,62 @@
+import React from "react";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
+import { getActivities, getMembers, getNotes, getTasks } from "@/lib/queries";
+import { personName } from "@/lib/crm";
+import { PersonRecord } from "@/features/people/components/person-record";
+
+export default async function PersonDetailPage({ params }: { params: Promise<{ tenantSlug: string; personId: string }> }) {
+  const { tenantSlug, personId } = await params;
+  const ctx = await requirePageContext(tenantSlug, "people");
+
+  const person = await prisma.person.findFirst({
+    where: { id: personId, tenantId: ctx.tenant.id, ...ownerScope(ctx) },
+    include: {
+      company: { select: { id: true, name: true } },
+      leads: { orderBy: { createdAt: "desc" } },
+      emails: { orderBy: { sentAt: "desc" }, take: 50 },
+    },
+  });
+  if (!person) notFound();
+
+  const [members, notes, tasks, activities] = await Promise.all([
+    getMembers(ctx.tenant.id),
+    getNotes(ctx.tenant.id, "PERSON", person.id),
+    getTasks(ctx.tenant.id, { relatedEntityType: "PERSON", relatedEntityId: person.id }),
+    getActivities(ctx.tenant.id, {
+      OR: [
+        { entityType: "PERSON", entityId: person.id },
+        { entityType: "LEAD", entityId: { in: person.leads.map((l) => l.id) } },
+      ],
+    }),
+  ]);
+
+  const { company, leads, emails, ...fields } = person;
+
+  return (
+    <PersonRecord
+      tenantSlug={tenantSlug}
+      person={JSON.parse(JSON.stringify(fields))}
+      displayName={personName(person)}
+      company={company}
+      leads={leads.map((l) => ({ id: l.id, name: l.name, status: l.status, value: l.value, currency: l.currency }))}
+      emails={emails.map((e) => ({
+        id: e.id,
+        subject: e.subject,
+        body: e.body,
+        direction: e.direction,
+        status: e.status,
+        sentAt: e.sentAt.toISOString(),
+        toEmail: e.toEmail,
+        fromEmail: e.fromEmail,
+      }))}
+      members={members}
+      notes={notes}
+      tasks={tasks}
+      activities={activities}
+      currentUserId={ctx.userId}
+      permissions={permissionsFor(ctx.membership)}
+    />
+  );
+}

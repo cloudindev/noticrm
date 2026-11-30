@@ -1,38 +1,42 @@
-import React from 'react';
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
-import { CompaniesClient } from '@/features/companies/components/companies-client';
+import React from "react";
+import { prisma } from "@/lib/prisma";
+import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
+import { CompaniesClient } from "@/features/companies/components/companies-client";
+import { OPEN_STAGES } from "@/features/leads/constants";
 
-export default async function CompaniesPage({ params }: { params: Promise<{ tenantSlug: string }>}) {
+export default async function CompaniesPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
-  
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: tenantSlug },
-    select: { id: true }
-  });
-
-  if (!tenant) return <div>Tenant not found</div>;
+  const ctx = await requirePageContext(tenantSlug, "companies");
 
   const companies = await prisma.company.findMany({
-    where: { tenantId: tenant.id },
-    orderBy: { createdAt: 'desc' },
+    where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) },
+    orderBy: { createdAt: "desc" },
     include: {
-      owner: {
-        select: { name: true }
-      }
-    }
+      owner: { select: { name: true, email: true } },
+      _count: { select: { people: true } },
+      leads: { where: { status: { in: OPEN_STAGES } }, select: { value: true } },
+    },
   });
 
-  // Map to safely serializable format
-  const serializedCompanies = companies.map(c => ({
+  const rows = companies.map((c) => ({
     id: c.id,
     name: c.name,
-    sector: c.sector || "General",
-    website: c.website || "-",
-    owner: c.owner?.name || "No asignado",
+    logoUrl: c.logoUrl,
     entityType: c.entityType,
-    logoUrl: c.logoUrl
+    description: c.notes,
+    status: c.status,
+    sector: c.sector,
+    website: c.website,
+    country: c.addressCountry,
+    city: c.addressCity,
+    foundationYear: c.foundationYear,
+    employeeCount: c.employeeCount,
+    owner: c.owner?.name || c.owner?.email || null,
+    peopleCount: c._count.people,
+    openLeads: c.leads.length,
+    pipeline: c.leads.reduce((s, l) => s + (l.value ?? 0), 0),
+    createdAt: c.createdAt.toISOString(),
   }));
 
-  return <CompaniesClient initialCompanies={serializedCompanies} tenantSlug={tenantSlug} />;
+  return <CompaniesClient rows={rows} tenantSlug={tenantSlug} permissions={permissionsFor(ctx.membership)} />;
 }

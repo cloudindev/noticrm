@@ -1,112 +1,79 @@
 "use server";
 
-import { auth } from "@/lib/auth";
-import { PrismaClient } from "@prisma/client";
-import { stripe } from "@/lib/stripe";
 import { headers } from "next/headers";
+import { prisma } from "@/lib/prisma";
+import { getStripe } from "@/lib/stripe";
+import { actionError, requireActionContext } from "@/lib/tenant";
+import { PAID_PLANS } from "./plans";
 
-const prisma = new PrismaClient();
+const NOT_CONFIGURED = "Los pagos no están configurados en este entorno.";
 
-export async function createCheckoutSessionAction(productId: string, tenantId: string, isAnnual: boolean = false) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized");
-
-  // Validate membership and role
-  const membership = await prisma.membership.findFirst({
-    where: { userId: session.user.id, tenantId: tenantId },
-    include: { tenant: true },
-  });
-
-  if (!membership || (membership.role !== "OWNER" && membership.role !== "ADMIN")) {
-    throw new Error("Only workspace admins can manage billing");
+async function originUrl() {
+  const h = await headers();
+  const raw = h.get("origin") || h.get("referer") || process.env.NEXT_PUBLIC_APP_URL || "https://noticrm.com";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "https://noticrm.com";
   }
-
-  // Get current host from request to handle domains dynamically
-  const headersList = await headers();
-  const rawUrl = headersList.get("origin") || headersList.get("referer") || "https://noticrm.com";
-  // Create safe absolute URL
-  const domain = new URL(rawUrl).origin;
-
-  // Find the price for the requested product
-  const prices = await stripe.prices.list({
-    product: productId,
-    active: true,
-    limit: 10,
-  });
-  
-  if (prices.data.length === 0) {
-    throw new Error("No active price found for this product.");
-  }
-  
-  // Try to match recurring interval if possible
-  const price = prices.data.find(p => p.recurring?.interval === (isAnnual ? 'year' : 'month')) || prices.data[0];
-
-  let customerId = membership.tenant.stripeCustomerId;
-
-  if (!customerId) {
-    // Create new customer
-    const customerInfo = await stripe.customers.create({
-      email: session.user.email || undefined,
-      name: membership.tenant.name,
-      metadata: {
-        tenantId: membership.tenantId,
-      },
-    });
-    customerId = customerInfo.id;
-    // Update tenant logic will be mostly handled by webhook but we can store customer ID proactively
-    await prisma.tenant.update({
-      where: { id: tenantId },
-      data: { stripeCustomerId: customerId },
-    });
-  }
-
-  const checkoutSession = await stripe.checkout.sessions.create({
-    customer: customerId,
-    mode: "subscription",
-    payment_method_types: ["card"],
-    line_items: [
-      {
-        price: price.id,
-        quantity: 1,
-      },
-    ],
-    metadata: {
-      tenantId: membership.tenantId,
-    },
-    success_url: `${domain}/${membership.tenant.slug}/settings/billing?success=true`,
-    cancel_url: `${domain}/${membership.tenant.slug}/settings/plans?canceled=true`,
-  });
-
-  return { url: checkoutSession.url };
 }
 
-export async function createCustomerPortalSessionAction(tenantId: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized");
+export async function createCheckoutSessionAction(tenantSlug: string, productId: string, isAnnual = false) {
+  try {
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const stripe = getStripe();
+    if (!stripe) return { error: NOT_CONFIGURED };
 
-  const membership = await prisma.membership.findFirst({
-    where: { userId: session.user.id, tenantId: tenantId },
-    include: { tenant: true },
-  });
+    const plan = PAID_PLANS.find((p) => p.productId === productId);
+    if (!plan) return { error: "Plan no válido" };
+    if (ctx.tenant.planTier === plan.tier) return { error: "Ya estás en este plan" };
 
-  if (!membership || (membership.role !== "OWNER" && membership.role !== "ADMIN")) {
-    throw new Error("Only workspace admins can manage billing");
+    const prices = await stripe.prices.list({ product: productId, active: true, limit: 10 });
+    if (prices.data.length === 0) return { error: "Este plan no tiene un precio activo en Stripe." };
+    const price = prices.data.find((p) => p.recurring?.interval === (isAnnual ? "year" : "month")) || prices.data[0];
+
+    let customerId = ctx.tenant.stripeCustomerId;
+    if (!customerId) {
+      const customer = await stripe.customers.create({
+        email: ctx.userEmail || undefined,
+        name: ctx.tenant.name,
+        metadata: { tenantId: ctx.tenant.id },
+      });
+      customerId = customer.id;
+      await prisma.tenant.update({ where: { id: ctx.tenant.id }, data: { stripeCustomerId: customerId } });
+    }
+
+    const domain = await originUrl();
+    const session = await stripe.checkout.sessions.create({
+      customer: customerId,
+      mode: "subscription",
+      line_items: [{ price: price.id, quantity: 1 }],
+      metadata: { tenantId: ctx.tenant.id },
+      subscription_data: { metadata: { tenantId: ctx.tenant.id } },
+      success_url: `${domain}/${ctx.tenant.slug}/settings/billing?success=true`,
+      cancel_url: `${domain}/${ctx.tenant.slug}/settings/plans?canceled=true`,
+    });
+    if (!session.url) return { error: "Stripe no devolvió una URL de pago" };
+    return { success: true as const, url: session.url };
+  } catch (err) {
+    return actionError(err, "No se pudo iniciar el pago");
   }
+}
 
-  const customerId = membership.tenant.stripeCustomerId;
-  
-  if (!customerId) {
-    throw new Error("No active subscription/customer found.");
+export async function createCustomerPortalSessionAction(tenantSlug: string) {
+  try {
+    const ctx = await requireActionContext(tenantSlug, { adminOnly: true });
+    const stripe = getStripe();
+    if (!stripe) return { error: NOT_CONFIGURED };
+    if (!ctx.tenant.stripeCustomerId) return { error: "Este espacio aún no tiene una suscripción en Stripe." };
+
+    const domain = await originUrl();
+    const portal = await stripe.billingPortal.sessions.create({
+      customer: ctx.tenant.stripeCustomerId,
+      return_url: `${domain}/${ctx.tenant.slug}/settings/billing`,
+    });
+    return { success: true as const, url: portal.url };
+  } catch (err) {
+    return actionError(err, "No se pudo abrir el portal de cliente");
   }
-
-  const headersList = await headers();
-  const rawUrl = headersList.get("origin") || headersList.get("referer") || "https://noticrm.com";
-  const domain = new URL(rawUrl).origin;
-
-  const portalSession = await stripe.billingPortal.sessions.create({
-    customer: customerId,
-    return_url: `${domain}/${membership.tenant.slug}/settings/billing`,
-  });
-
-  return { url: portalSession.url };
 }

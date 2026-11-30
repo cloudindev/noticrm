@@ -1,0 +1,300 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  ArrowRight,
+  Blocks,
+  Briefcase,
+  Check,
+  ClipboardList,
+  FileText,
+  Hammer,
+  Mail,
+  Megaphone,
+  MessageCircle,
+  PenTool,
+  Plus,
+  Receipt,
+  Scale,
+  Search,
+  Zap,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { setBillingModule } from "@/features/invoicing/actions";
+
+const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Sectores", "Prospectos"];
+
+type Mod = {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  icon: React.ReactNode;
+  available?: boolean;
+  badge?: string;
+  features?: string[];
+};
+
+const MODULES: Mod[] = [
+  {
+    id: "billing",
+    title: "Facturación",
+    description:
+      "Facturas y presupuestos para España: numeración correlativa por series, IVA e IRPF, rectificativas, cobros, portada de presupuesto y PDF listo para enviar.",
+    category: "Productividad",
+    icon: <Receipt size={24} className="text-[#2f6bff]" />,
+    available: true,
+    badge: "Nuevo",
+    features: ["Facturas y rectificativas", "Presupuestos con portada", "Registro encadenado (SHA-256)"],
+  },
+  {
+    id: "whatsapp",
+    title: "WhatsApp API",
+    description: "Conecta tu número oficial de WhatsApp Business para enviar mensajes directos.",
+    category: "Integraciones",
+    icon: <MessageCircle size={24} className="text-green-500" />,
+  },
+  {
+    id: "google",
+    title: "Google Workspace",
+    description: "Sincroniza tus correos electrónicos, calendario y contactos de Workspace automáticamente.",
+    category: "Integraciones",
+    icon: <Zap size={24} className="text-blue-500" />,
+  },
+  {
+    id: "m365",
+    title: "Microsoft 365",
+    description: "Integración con Outlook, Teams y almacenamiento de documentos en SharePoint.",
+    category: "Integraciones",
+    icon: <Mail size={24} className="text-sky-500" />,
+  },
+  {
+    id: "slack",
+    title: "Integración Slack",
+    description: "Recibe notificaciones en tiempo real sobre prospectos y tareas directamente en canales de Slack.",
+    category: "Integraciones",
+    icon: <Blocks size={24} className="text-purple-500" />,
+  },
+  {
+    id: "legal",
+    title: "Abogados y Despachos",
+    description: "Campos personalizados para gestión de casos, fechas judiciales y minutas.",
+    category: "Sectores",
+    icon: <Scale size={24} className="text-amber-500" />,
+  },
+  {
+    id: "field",
+    title: "Instaladores de Campo",
+    description: "Seguimiento GPS, subida de fotos y recolección de firmas in situ para trabajadores.",
+    category: "Sectores",
+    icon: <Hammer size={24} className="text-emerald-500" />,
+  },
+  {
+    id: "agency",
+    title: "Kit CRM para Agencias",
+    description: "Múltiples vistas de pipeline, seguimiento de igualas recurrentes y registro de tiempo.",
+    category: "Sectores",
+    icon: <Briefcase size={24} className="text-indigo-500" />,
+  },
+  {
+    id: "docs",
+    title: "Gestor Documental",
+    description: "Almacenamiento en la nube con estructura de carpetas vinculada a tus prospectos y empresas.",
+    category: "Productividad",
+    icon: <FileText size={24} className="text-gray-500" />,
+  },
+  {
+    id: "esign",
+    title: "Firma Electrónica",
+    description: "Solicita firmas legalmente vinculantes por email o SMS directamente desde los registros.",
+    category: "Productividad",
+    icon: <PenTool size={24} className="text-cyan-600" />,
+  },
+  {
+    id: "meta-leads",
+    title: "Gestor de Prospectos Meta",
+    description: "Sincroniza prospectos de Facebook e Instagram directamente en las campañas de tu CRM.",
+    category: "Prospectos",
+    icon: <Megaphone size={24} className="text-blue-600" />,
+  },
+  {
+    id: "forms",
+    title: "Constructor de Formularios",
+    description: "Crea formularios de contacto personalizados e insértalos fácilmente en tu sitio web.",
+    category: "Prospectos",
+    icon: <ClipboardList size={24} className="text-orange-500" />,
+  },
+];
+
+export function MarketplaceClient({ tenantSlug, billingInstalled, isAdmin }: { tenantSlug: string; billingInstalled: boolean; isAdmin: boolean }) {
+  const router = useRouter();
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeCategory, setActiveCategory] = useState("Todos");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const installed = (m: Mod) => m.id === "billing" && billingInstalled;
+
+  const toggle = async (m: Mod) => {
+    if (m.id !== "billing") return;
+    const install = !billingInstalled;
+    if (!install && !confirm("¿Desinstalar Facturación? Las facturas y presupuestos se conservan y volverán a estar disponibles si lo reinstalas.")) return;
+    setBusy(m.id);
+    const res = await setBillingModule(tenantSlug, install);
+    setBusy(null);
+    if ("error" in res) return toast.error(res.error);
+    toast.success(install ? "Facturación instalada" : "Facturación desinstalada");
+    router.refresh();
+  };
+
+  const filtered = MODULES.filter((mod) => {
+    const t = searchTerm.toLowerCase();
+    const matchesSearch = mod.title.toLowerCase().includes(t) || mod.description.toLowerCase().includes(t);
+    const matchesCategory = activeCategory === "Todos" || mod.category === activeCategory;
+    return matchesSearch && matchesCategory;
+  });
+
+  return (
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 p-6 pb-8 md:p-8">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Marketplace</h1>
+          <p className="mt-1 text-muted-foreground">Amplía las capacidades de tu CRM con módulos específicos para tu sector e integraciones.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link href={`/${tenantSlug}/marketplace/request`}>
+            <Button variant="outline">Solicitar módulo</Button>
+          </Link>
+          <Link href={`/${tenantSlug}/marketplace/submit`}>
+            <Button>Crear integración</Button>
+          </Link>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="relative flex w-full max-w-sm items-center">
+          <Search className="absolute left-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar módulos..."
+            className="w-full border-border/60 bg-background pl-9 shadow-sm"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((cat) => (
+            <Badge
+              key={cat}
+              variant={activeCategory === cat ? "default" : "outline"}
+              className={cn(
+                "cursor-pointer px-3 py-1.5 transition-colors",
+                activeCategory !== cat ? "border-border/60 font-medium text-muted-foreground hover:bg-muted" : "font-semibold"
+              )}
+              onClick={() => setActiveCategory(cat)}
+            >
+              {cat}
+            </Badge>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {filtered.length > 0 ? (
+          filtered.map((mod) => {
+            const isInstalled = installed(mod);
+            return (
+              <div
+                key={mod.id}
+                className={cn(
+                  "flex flex-col overflow-hidden rounded-xl border bg-card transition-all",
+                  mod.available ? "border-[#2f6bff]/30 hover:shadow-md" : "border-border/60 opacity-80"
+                )}
+              >
+                <div className="flex items-start justify-between p-6 pb-4">
+                  <div className="flex items-center justify-center rounded-lg border border-border/50 bg-background p-2.5 shadow-sm">{mod.icon}</div>
+                  {isInstalled ? (
+                    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-xs text-emerald-700">
+                      <Check size={12} className="mr-0.5" /> Instalado
+                    </Badge>
+                  ) : mod.badge ? (
+                    <Badge variant="outline" className="border-[#2f6bff]/30 bg-[#2f6bff]/10 text-xs text-[#2f6bff]">
+                      {mod.badge}
+                    </Badge>
+                  ) : !mod.available ? (
+                    <Badge variant="outline" className="border-border/60 text-xs text-muted-foreground">
+                      Próximamente
+                    </Badge>
+                  ) : null}
+                </div>
+                <div className="flex-1 px-6 pb-5">
+                  <h3 className="mb-2 text-xl font-semibold tracking-tight">{mod.title}</h3>
+                  <p className="text-sm text-muted-foreground">{mod.description}</p>
+                  {mod.features && (
+                    <ul className="mt-3 space-y-1 text-[13px] text-muted-foreground">
+                      {mod.features.map((f) => (
+                        <li key={f} className="flex items-center gap-1.5">
+                          <Check size={13} className="text-[#2f6bff]" /> {f}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/40 bg-muted/10 px-6 py-4">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{mod.category}</div>
+                  {!mod.available ? (
+                    <Button variant="outline" size="sm" disabled>
+                      Próximamente
+                    </Button>
+                  ) : isInstalled ? (
+                    <div className="flex items-center gap-2">
+                      {isAdmin && (
+                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-red-600" disabled={busy === mod.id} onClick={() => toggle(mod)}>
+                          Desinstalar
+                        </Button>
+                      )}
+                      <Link
+                        href={`/${tenantSlug}/billing`}
+                        className="inline-flex h-7 items-center gap-1 rounded-md bg-[#2f6bff] px-2.5 text-[0.8rem] font-medium text-white hover:bg-[#1a55e8]"
+                      >
+                        Abrir <ArrowRight size={13} />
+                      </Link>
+                    </div>
+                  ) : isAdmin ? (
+                    <Button size="sm" className="gap-1 bg-[#2f6bff] text-white shadow-sm hover:bg-[#1a55e8]" disabled={busy === mod.id} onClick={() => toggle(mod)}>
+                      {busy === mod.id ? "Instalando…" : "Instalar"} <Plus size={14} />
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Solo administradores pueden instalar</span>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        ) : (
+          <div className="col-span-full flex flex-col items-center justify-center rounded-xl border border-dashed border-border/60 bg-muted/20 p-12 text-center">
+            <Search className="mb-4 h-10 w-10 text-muted-foreground/50" />
+            <h3 className="text-lg font-medium">No se encontraron módulos</h3>
+            <p className="mt-1 max-w-md text-sm text-muted-foreground">
+              No hemos encontrado ningún módulo que coincida con «{searchTerm}» en la categoría {activeCategory}.
+            </p>
+            <Button
+              variant="outline"
+              className="mt-6"
+              onClick={() => {
+                setSearchTerm("");
+                setActiveCategory("Todos");
+              }}
+            >
+              Limpiar filtros
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

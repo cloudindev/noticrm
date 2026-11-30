@@ -25,6 +25,7 @@ interface PersonCreatorModalProps {
   tenantSlug: string;
   companies: { id: string; name: string; logoUrl?: string | null }[];
   onSuccess?: () => void;
+  defaultCompanyId?: string;
 }
 
 export function PersonCreatorModal({ 
@@ -32,7 +33,8 @@ export function PersonCreatorModal({
   onOpenChange, 
   tenantSlug, 
   companies, 
-  onSuccess 
+  onSuccess,
+  defaultCompanyId,
 }: PersonCreatorModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
@@ -43,10 +45,12 @@ export function PersonCreatorModal({
   useEffect(() => {
     if (!open) {
       setIsSubmitting(false);
-      setSelectedCompanyId(null);
+      setSelectedCompanyId(defaultCompanyId ?? null);
       if (formRef.current) formRef.current.reset();
+    } else if (defaultCompanyId) {
+      setSelectedCompanyId(defaultCompanyId);
     }
-  }, [open]);
+  }, [open, defaultCompanyId]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -63,10 +67,10 @@ export function PersonCreatorModal({
       return;
     }
 
-    const { error, personId } = await createPerson(tenantSlug, formData);
+    const res = await createPerson(tenantSlug, formData);
 
-    if (error) {
-      toast.error(error);
+    if ("error" in res) {
+      toast.error(res.error);
     } else {
       toast.success("Persona creada con éxito");
       onOpenChange(false);
@@ -155,7 +159,7 @@ export function PersonCreatorModal({
                   )}
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </PopoverTrigger>
-                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                <PopoverContent className="w-(--anchor-width) p-0" align="start">
                   <Command>
                     <CommandInput placeholder="Buscar empresa..." />
                     <CommandList>

@@ -1,62 +1,44 @@
-import React from 'react';
-import { PrismaClient } from '@prisma/client';
-import { PeopleClient } from '@/features/people/components/people-client';
+import React from "react";
+import { prisma } from "@/lib/prisma";
+import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
+import { personName } from "@/lib/crm";
+import { PeopleClient } from "@/features/people/components/people-client";
 
-const prisma = new PrismaClient();
-
-export default async function PeoplePage({ params }: { params: Promise<{ tenantSlug: string }>}) {
+export default async function PeoplePage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
-  
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: tenantSlug },
-    select: { id: true }
-  });
+  const ctx = await requirePageContext(tenantSlug, "people");
 
-  if (!tenant) return <div>Tenant not found</div>;
+  const [people, companies] = await Promise.all([
+    prisma.person.findMany({
+      where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) },
+      orderBy: { createdAt: "desc" },
+      include: {
+        company: { select: { id: true, name: true, logoUrl: true } },
+        owner: { select: { name: true, email: true } },
+        _count: { select: { leads: true } },
+      },
+    }),
+    prisma.company.findMany({
+      where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) },
+      select: { id: true, name: true, logoUrl: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
-  // Fetch People
-  const people = await prisma.person.findMany({
-    where: { tenantId: tenant.id },
-    orderBy: { createdAt: 'desc' },
-    include: {
-      company: {
-        select: { id: true, name: true, logoUrl: true }
-      }
-    }
-  });
-
-  // Fetch Companies for dropdown
-  const companies = await prisma.company.findMany({
-    where: { tenantId: tenant.id },
-    select: { id: true, name: true, logoUrl: true },
-    orderBy: { name: 'asc' }
-  });
-
-  // Serialize exactly as expected by the Client
-  const serializedPeople = people.map(p => ({
+  const rows = people.map((p) => ({
     id: p.id,
-    name: p.name,
-    lastName: p.lastName,
+    name: personName(p),
     email: p.email,
     phone: p.phone,
     jobTitle: p.jobTitle,
-    companyId: p.companyId,
-    companyName: p.company?.name || null,
-    companyLogoUrl: p.company?.logoUrl || null,
-    notes: p.notes,
+    city: p.city,
+    companyId: p.company?.id ?? null,
+    companyName: p.company?.name ?? null,
+    companyLogoUrl: p.company?.logoUrl ?? null,
+    owner: p.owner?.name || p.owner?.email || null,
+    leads: p._count.leads,
+    createdAt: p.createdAt.toISOString(),
   }));
 
-  const serializedCompanies = companies.map(c => ({
-    id: c.id,
-    name: c.name,
-    logoUrl: c.logoUrl,
-  }));
-
-  return (
-    <PeopleClient 
-      initialPeople={serializedPeople} 
-      companies={serializedCompanies} 
-      tenantSlug={tenantSlug} 
-    />
-  );
+  return <PeopleClient rows={rows} companies={companies} tenantSlug={tenantSlug} permissions={permissionsFor(ctx.membership)} />;
 }
