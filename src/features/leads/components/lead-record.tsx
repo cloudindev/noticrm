@@ -87,6 +87,7 @@ export function LeadRecord(p: Props) {
     values,
     members: p.members,
     canEdit: p.permissions.canEdit,
+    canCreate: p.permissions.canCreate,
     onChange,
     relationNames: p.relationNames,
   };

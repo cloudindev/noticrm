@@ -63,9 +63,17 @@ export function normalizeKey(key: string) {
     .replace(/^-|-$/g, "");
 }
 
+/** Aliases long enough to match as a prefix of a mistyped name (e.g. `your-companydiv`, `telefono2`). */
+const PREFIXES = [...LOOKUP.keys()].filter((k) => k.length >= 4).sort((a, b) => b.length - a.length);
+
 function fieldFor(key: string): Field | null {
   const k = normalizeKey(key);
-  return LOOKUP.get(k) ?? LOOKUP.get(k.replace(/^(your|tu|su)-/, "")) ?? null;
+  const bare = k.replace(/^(your|tu|su)-/, "");
+  const exact = LOOKUP.get(k) ?? LOOKUP.get(bare);
+  if (exact) return exact;
+  // Glued suffix without a separator (stray markup or a number): "companydiv" → company.
+  const prefix = PREFIXES.find((a) => bare.startsWith(a) && /^[a-z0-9]{1,12}$/.test(bare.slice(a.length)));
+  return prefix ? LOOKUP.get(prefix)! : null;
 }
 
 /** Strings, numbers and booleans as text; arrays (checkboxes, selects) joined; files/objects dropped. */

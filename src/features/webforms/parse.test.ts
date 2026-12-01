@@ -40,6 +40,13 @@ describe("parseWebFormSubmission", () => {
     ]);
   });
 
+  it("tolerates a glued suffix in the field name (stray markup, numbers)", () => {
+    const s = parseWebFormSubmission({ "your-email": "a@b.co", "your-companydiv": "Empresa web", telefono2: "600", "your-name-extra": "x" });
+    expect(s.company).toBe("Empresa web");
+    expect(s.phone).toBe("600");
+    expect(s.extra).toEqual([["your-name-extra", "x"]]);
+  });
+
   it("flags a filled honeypot as spam, ignores an empty one", () => {
     expect(parseWebFormSubmission({ "your-email": "a@b.co", honeypot: "x" }).spam).toBe(true);
     expect(parseWebFormSubmission({ "your-email": "a@b.co", "website-hp": "" }).spam).toBe(false);

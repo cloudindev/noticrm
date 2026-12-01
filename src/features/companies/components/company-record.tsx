@@ -58,6 +58,7 @@ export function CompanyRecord(p: Props) {
     values,
     members: p.members,
     canEdit: p.permissions.canEdit,
+    canCreate: p.permissions.canCreate,
     onChange,
   };
 

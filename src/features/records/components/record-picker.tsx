@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { globalSearch, type SearchHit } from "@/features/records/actions";
 import type { EntityType } from "@/lib/crm-client";
-import { Building2, Target, User, Check } from "lucide-react";
+import { Building2, Target, User, Check, Loader2, Plus } from "lucide-react";
 
 export function useRecordSearch(tenantSlug: string, query: string, types: EntityType[] | undefined, enabled = true) {
   const [results, setResults] = useState<SearchHit[]>([]);
@@ -71,7 +71,17 @@ interface RecordPickerProps {
   placeholder?: string;
   triggerClassName?: string;
   disabled?: boolean;
+  /** When set, typing a name with no exact match offers "{createLabel} «text»"; resolves to the new record. */
+  onCreate?: (text: string) => Promise<SearchHit | null>;
+  createLabel?: string;
 }
+
+const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 
 export function RecordPicker({
   tenantSlug,
@@ -83,13 +93,30 @@ export function RecordPicker({
   placeholder = "Buscar…",
   triggerClassName,
   disabled,
+  onCreate,
+  createLabel = "Crear",
 }: RecordPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
   const { results, loading } = useRecordSearch(tenantSlug, query, types, open);
+  const text = query.trim();
+  const canOfferCreate = !!onCreate && text !== "" && !results.some((r) => fold(r.title) === fold(text));
+
+  const create = async () => {
+    if (!onCreate || creating || !text) return;
+    setCreating(true);
+    const hit = await onCreate(text);
+    setCreating(false);
+    if (hit) {
+      onSelect(hit);
+      setOpen(false);
+      setQuery("");
+    }
+  };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(o) => !creating && setOpen(o)}>
       <PopoverTrigger disabled={disabled} className={triggerClassName}>
         {trigger}
       </PopoverTrigger>
@@ -97,7 +124,7 @@ export function RecordPicker({
         <Command shouldFilter={false}>
           <CommandInput placeholder={placeholder} value={query} onValueChange={setQuery} className="h-9 text-xs" />
           <CommandList>
-            {!loading && <CommandEmpty>Sin resultados.</CommandEmpty>}
+            {!loading && !canOfferCreate && <CommandEmpty>Sin resultados.</CommandEmpty>}
             <CommandGroup>
               {allowClear && selectedId && (
                 <CommandItem
@@ -128,6 +155,14 @@ export function RecordPicker({
                   {hit.id === selectedId && <Check size={14} className="ml-auto" />}
                 </CommandItem>
               ))}
+              {canOfferCreate && (
+                <CommandItem value="__create" disabled={creating} onSelect={() => void create()} className="text-xs cursor-pointer gap-2 text-primary">
+                  {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                  <span className="truncate">
+                    {createLabel} «{text}»
+                  </span>
+                </CommandItem>
+              )}
             </CommandGroup>
           </CommandList>
         </Command>

@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
 import { entityPath, formatDay, formatMoney, type EntityType } from "@/lib/crm-client";
 import type { MemberItem } from "@/lib/queries";
 import type { FieldDef } from "../fields";
-import { updateRecordField } from "../actions";
+import { updateRecordField, type SearchHit } from "../actions";
+import { createCompany } from "@/features/companies/actions";
+import { createPerson } from "@/features/people/actions";
 import { EntityIcon, RecordPicker } from "./record-picker";
 
 export type RelationNames = Record<string, string>; // id -> display name
@@ -27,6 +29,8 @@ interface Props {
   members: MemberItem[];
   relationNames?: RelationNames;
   canEdit: boolean;
+  /** Lets relation pickers create the company/contact inline ("Crear empresa «…»"). */
+  canCreate?: boolean;
   onChange?: (field: string, value: unknown) => void;
 }
 
@@ -322,7 +326,7 @@ function UserValue(props: Props & { def: FieldDef }) {
 }
 
 function RelationValue(props: Props & { def: FieldDef }) {
-  const { def, canEdit, tenantSlug, relationNames } = props;
+  const { def, canEdit, canCreate, tenantSlug, relationNames, entityType, values } = props;
   const { value, save } = useFieldSaver(props, def.key);
   const type: EntityType = def.type === "company" ? "COMPANY" : "PERSON";
   const [names, setNames] = useState<RelationNames>(relationNames ?? {});
@@ -335,6 +339,33 @@ function RelationValue(props: Props & { def: FieldDef }) {
   const id = (value as string) ?? null;
   const name = id ? names[id] : null;
 
+  const createInline = async (text: string): Promise<SearchHit | null> => {
+    const fd = new FormData();
+    if (type === "COMPANY") {
+      fd.append("name", text);
+      const res = await createCompany(tenantSlug, fd);
+      if ("error" in res) {
+        toast.error(res.error);
+        return null;
+      }
+      toast.success(`Empresa «${text}» creada`);
+      return { id: res.companyId, type: "COMPANY", title: text, subtitle: null };
+    }
+    const [first, ...rest] = text.split(/\s+/);
+    fd.append("name", first);
+    if (rest.length) fd.append("lastName", rest.join(" "));
+    // A contact created from a lead joins the lead's company.
+    const companyId = entityType === "LEAD" ? (values.companyId as string | null | undefined) : null;
+    if (companyId) fd.append("companyId", companyId);
+    const res = await createPerson(tenantSlug, fd);
+    if ("error" in res) {
+      toast.error(res.error);
+      return null;
+    }
+    toast.success(`Contacto «${text}» creado`);
+    return { id: res.personId, type: "PERSON", title: text, subtitle: null };
+  };
+
   return (
     <div className="group/val flex items-center gap-1 min-w-0">
       <RecordPicker
@@ -342,7 +373,9 @@ function RelationValue(props: Props & { def: FieldDef }) {
         types={[type]}
         selectedId={id}
         disabled={!canEdit}
-        placeholder={type === "COMPANY" ? "Buscar empresa…" : "Buscar persona…"}
+        placeholder={type === "COMPANY" ? "Buscar o crear empresa…" : "Buscar o crear persona…"}
+        onCreate={canEdit && canCreate ? createInline : undefined}
+        createLabel={type === "COMPANY" ? "Crear empresa" : "Crear contacto"}
         triggerClassName={valueBtnCls}
         trigger={
           id ? (
