@@ -358,6 +358,7 @@ export function DocumentEditor(p: Props) {
                     <DropdownMenuSeparator />
                   </>
                 )}
+                {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- route handler (PDF download), not a page */}
                 <DropdownMenuItem className="text-[13px]" onClick={() => (window.location.href = `${base}/${doc.id}/pdf`)}>
                   <FileDown size={14} /> {DF.downloadPdf}
                 </DropdownMenuItem>
@@ -1073,14 +1074,16 @@ function EmailDialog(props: {
   const [subject, setSubject] = useState(props.subject);
   const [body, setBody] = useState(props.body);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  // Reset the fields each time the dialog opens (adjust state during render, not in an effect).
+  const [wasOpen, setWasOpen] = useState(props.open);
+  if (props.open !== wasOpen) {
+    setWasOpen(props.open);
     if (props.open) {
       setTo(props.defaultTo);
       setSubject(props.subject);
       setBody(props.body);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.open]);
+  }
   const go = async (mode: "send" | "log") => {
     setBusy(true);
     const ok = await props.onSend({ to, subject, body, mode });

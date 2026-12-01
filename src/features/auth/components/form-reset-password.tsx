@@ -50,6 +50,7 @@ export function ResetPasswordForm({ token, email }: { token: string; email: stri
         return;
       }
       toast.success("Contraseña actualizada");
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- auth state changed: full reload
       window.location.assign(`/login?reset=1&email=${encodeURIComponent(email)}`);
     } catch {
       setError("Algo ha ido mal. Inténtalo de nuevo.");

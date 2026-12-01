@@ -93,6 +93,7 @@ export function RegisterForm({
         password: data.password,
       });
       if (!signInResult || signInResult.error) {
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- auth state changed: full reload
         window.location.assign(`/login?registered=1&email=${encodeURIComponent(result.email)}`);
         return;
       }

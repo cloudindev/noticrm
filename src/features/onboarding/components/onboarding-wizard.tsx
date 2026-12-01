@@ -557,6 +557,7 @@ export function OnboardingWizard({
   function goToWorkspace() {
     if (!created || navigating) return;
     setNavigating(true);
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- new workspace membership: reload so the session/layout pick it up
     window.location.assign(`/${created.slug}/home`);
   }
 

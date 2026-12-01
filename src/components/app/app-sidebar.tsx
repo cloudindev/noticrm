@@ -70,6 +70,7 @@ function SidebarBody(p: SidebarProps) {
           <DropdownMenuContent align="start" className="w-60">
             <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Espacios de trabajo</div>
             {p.workspaces.map((w) => (
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload: drop the previous workspace's client state
               <DropdownMenuItem key={w.slug} className="gap-2 cursor-pointer text-[13px]" onClick={() => (window.location.href = `/${w.slug}/home`)}>
                 <WorkspaceLogo name={w.name} logoUrl={w.logoUrl} size={18} />
                 <span className="truncate flex-1">{w.name}</span>
@@ -78,10 +79,12 @@ function SidebarBody(p: SidebarProps) {
             ))}
             <DropdownMenuSeparator />
             {p.access.admin && (
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload, same as the workspace switch
               <DropdownMenuItem className="gap-2 cursor-pointer text-[13px]" onClick={() => (window.location.href = `/${t}/settings/general`)}>
                 <Settings size={14} /> Ajustes del espacio
               </DropdownMenuItem>
             )}
+            {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leaves the app shell */}
             <DropdownMenuItem className="gap-2 cursor-pointer text-[13px]" onClick={() => (window.location.href = `/onboarding?new=1`)}>
               <Plus size={14} /> Crear espacio de trabajo
             </DropdownMenuItem>

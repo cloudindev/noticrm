@@ -150,6 +150,7 @@ function PasswordForm({ tenantSlug, hasPassword }: { tenantSlug: string; hasPass
       : null;
     if (!renewed || renewed.error || renewed.url?.includes("error=")) {
       toast.success("Contraseña actualizada. Inicia sesión de nuevo con la nueva contraseña.");
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- session invalidated by the password change
       window.location.assign("/login");
       return;
     }
