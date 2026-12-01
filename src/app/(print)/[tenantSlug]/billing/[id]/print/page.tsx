@@ -32,10 +32,21 @@ export default async function BillingPrintPage({ params }: { params: Promise<{ t
   return (
     <div className="min-h-screen bg-zinc-100 print:bg-white">
       <style>{`
+        /* Small screens: shrink the A4 sheets to the viewport instead of scrolling sideways. */
+        @media screen and (max-width: 860px) { .print-root .print-page { zoom: 0.8; } }
+        @media screen and (max-width: 680px) { .print-root .print-page { zoom: 0.6; } }
+        @media screen and (max-width: 500px) { .print-root .print-page { zoom: 0.45; } }
+        @media screen and (max-width: 360px) { .print-root .print-page { zoom: 0.4; } }
         @media print {
+          /* Real page margins so long documents keep them on every page (not only the first). */
+          @page { size: A4; margin: 14mm 16mm 16mm; }
+          @page cover { margin: 0; }
           html, body { background: #fff !important; }
           .print-page { page-break-after: always; break-after: page; }
           .print-page:last-child { page-break-after: auto; break-after: auto; }
+          .print-cover { page: cover; }
+          /* The sheet's on-screen padding becomes the @page margin; the footer still sits at the bottom. */
+          .print-sheet { width: auto !important; min-height: calc(297mm - 30mm - 1mm) !important; padding: 0 !important; }
         }
       `}</style>
       <PrintToolbar backHref={`/${tenantSlug}/billing/${inv.id}`} title={`${docLabel(inv)} ${inv.fullNumber ?? "(borrador)"}`} />

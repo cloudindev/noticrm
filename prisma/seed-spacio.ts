@@ -348,7 +348,7 @@ async function addContactsAndTasks(tenantId: string, userId: string) {
           total: t.total,
           paymentMethod: settings.paymentMethod,
           title: "Montaje exposición Zanotta — Oviedo",
-          notes: settings.invoiceFooter,
+          notes: null, // the footer comes from billing settings
           showCover: false,
           hash,
           previousHash,

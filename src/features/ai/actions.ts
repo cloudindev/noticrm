@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { revalidateTenant } from "@/lib/crm";
+import { RATE_LIMITS, rateLimitAll, rateLimitMessage } from "@/lib/rate-limit";
 import { buildCrmContext, SYSTEM_PROMPT } from "./context";
 import { AiProviderError, defaultModelFor, isProvider, type AiProvider, type ChatTurn } from "./providers/types";
 import { completeWithClaude, listClaudeModels } from "./providers/anthropic";
@@ -29,6 +30,13 @@ export async function sendChatMessage(tenantSlug: string, chatId: string | null,
     const provider: AiProvider = isProvider(t.aiProvider) ? t.aiProvider : "gemini";
     const apiKey = keyFor(t, provider);
     if (!apiKey) return { error: "Falta configurar la clave de API del proveedor de IA en Ajustes → IA." };
+    if (text.length > 8000) return { error: "La pregunta es demasiado larga (máx. 8.000 caracteres)." };
+    // Protects the workspace's own AI key from runaway usage.
+    const limited = await rateLimitAll([
+      [RATE_LIMITS.aiChatUser, ctx.userId],
+      [RATE_LIMITS.aiChatUserDaily, ctx.userId],
+    ]);
+    if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
 
     let chat = chatId ? await prisma.aiChat.findFirst({ where: { id: chatId, tenantId: t.id, userId: ctx.userId } }) : null;
     if (!chat) {

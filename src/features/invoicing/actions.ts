@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext, type TenantContext } from "@/lib/tenant";
 import { EMAIL_RE, assertEntityInTenant, logActivity, revalidateTenant } from "@/lib/crm";
 import { sendOrLogEmail } from "@/features/emails/actions";
-import { IRPF_RATES, VAT_RATES, computeTotals, money, round2, type DocKind } from "./calc";
+import { IRPF_RATES, VAT_RATES, computeTotals, madridDay, madridYear, money, round2, type DocKind } from "./calc";
 import type { DocInput, LineInput } from "./types";
 import { ACTIVE_SIGNATURE_STATUSES } from "@/features/docufirma/types";
 import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
@@ -50,6 +50,9 @@ const parseDay = (v: string | null | undefined) => {
 };
 
 const addDays = (d: Date, days: number) => new Date(d.getTime() + days * 86_400_000);
+
+/** Noon UTC of the Europe/Madrid calendar day `days` after `from` (same storage as parseDay). */
+const madridDayPlus = (from: Date, days: number) => parseDay(madridDay(addDays(from, days)))!;
 
 function parseLines(lines: LineInput[] | undefined): LineInput[] {
   if (!Array.isArray(lines)) return [];
@@ -166,7 +169,7 @@ export async function createDocument(tenantSlug: string, kind: DocKind, input: D
       if (kind === "QUOTE") {
         // Quotes are numbered on creation (correlative per series/year).
         await lockTenantBilling(tx, tenantId);
-        numbering = await nextNumber(tx, tenantId, settings.quoteSeries, new Date().getFullYear());
+        numbering = await nextNumber(tx, tenantId, settings.quoteSeries, madridYear());
       }
       return tx.invoice.create({
         data: {
@@ -178,7 +181,7 @@ export async function createDocument(tenantSlug: string, kind: DocKind, input: D
           status: "DRAFT",
           series: kind === "QUOTE" ? settings.quoteSeries : settings.invoiceSeries,
           ...(kind === "QUOTE"
-            ? { issueDate: new Date(), validUntil: parseDay(input.validUntil) ?? addDays(new Date(), settings.quoteValidityDays) }
+            ? { issueDate: new Date(), validUntil: parseDay(input.validUntil) ?? madridDayPlus(new Date(), settings.quoteValidityDays) }
             : {}),
           createdById: ctx.userId,
           lines: { create: linesCreate(lines) },
@@ -251,6 +254,8 @@ export async function issueInvoice(tenantSlug: string, id: string) {
     const settings = await getBillingSettings(tenantId);
     if (!settings.legalName?.trim()) return { error: "Falta la razón social del emisor. Complétala en Ajustes de facturación." };
     if (!isSpanishTaxId(settings.taxId)) return { error: "El NIF del emisor no es válido. Revísalo en Ajustes de facturación." };
+    // Factura completa (art. 6.1.e RD 1619/2012): domicilio del emisor y del destinatario.
+    if (!settings.address?.trim()) return { error: "Falta el domicilio fiscal del emisor. Complétalo en Ajustes de facturación." };
 
     const issued = await prisma.$transaction(async (tx) => {
       await lockTenantBilling(tx, tenantId);
@@ -259,12 +264,14 @@ export async function issueInvoice(tenantSlug: string, id: string) {
       if (inv.status !== "DRAFT") throw new BillingError("La factura ya está emitida");
       if (!inv.clientName?.trim()) throw new BillingError("Falta el nombre o razón social del cliente");
       if (!normalizeTaxId(inv.clientTaxId)) throw new BillingError("Falta el NIF del cliente");
+      if (!inv.clientAddress?.trim()) throw new BillingError("Falta el domicilio del cliente");
       if (inv.lines.length === 0) throw new BillingError("Añade al menos una línea");
       if (inv.type === "RECTIFYING" && (!inv.rectifiesId || !inv.rectificationReason?.trim()))
         throw new BillingError("Indica el motivo de la rectificación");
 
       const now = new Date();
-      const numbering = await nextNumber(tx, tenantId, inv.series, now.getFullYear());
+      // The series year is the Spanish calendar year of the issue date (not the server's UTC year).
+      const numbering = await nextNumber(tx, tenantId, inv.series, madridYear(now));
       const prev = await tx.invoice.findFirst({
         where: { tenantId, kind: "INVOICE", hash: { not: null } },
         orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
@@ -284,7 +291,8 @@ export async function issueInvoice(tenantSlug: string, id: string) {
           previousHash,
         })
       );
-      const dueDate = inv.dueDate && inv.dueDate >= now ? inv.dueDate : addDays(now, settings.paymentTermsDays);
+      // Keep a chosen due date from today on (calendar days in Madrid); otherwise apply the default terms.
+      const dueDate = inv.dueDate && madridDay(inv.dueDate) >= madridDay(now) ? inv.dueDate : madridDayPlus(now, settings.paymentTermsDays);
 
       const updated = await tx.invoice.update({
         where: { id },
@@ -347,7 +355,10 @@ export async function registerPayment(tenantSlug: string, id: string, input: { a
     if (inv.status !== "ISSUED" && inv.status !== "PAID") return { error: "Solo se pueden registrar cobros en facturas emitidas" };
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) return { error: "El importe debe ser mayor que cero" };
-    const date = parseDay(input.date) ?? new Date();
+    const pending = round2(Math.abs(inv.total) - inv.paidAmount);
+    if (amount > pending + 0.005)
+      return { error: pending > 0 ? `El importe supera lo pendiente de cobro (${money(pending)})` : "La factura ya está cobrada por completo" };
+    const date = parseDay(input.date) ?? parseDay(madridDay())!;
     await prisma.invoicePayment.create({
       data: { invoiceId: id, amount, date, method: str(input.method, 120), notes: str(input.notes, 500) },
     });
@@ -435,6 +446,8 @@ export async function duplicateDocument(tenantSlug: string, id: string) {
     const tenantId = ctx.tenant.id;
     const src = await prisma.invoice.findFirst({ where: { id, tenantId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!src) return { error: "Documento no encontrado" };
+    // Copying a rectification would create an ordinary invoice with negative amounts and no original.
+    if (src.type === "RECTIFYING") return { error: "Las facturas rectificativas no se pueden duplicar" };
     const settings = await getBillingSettings(tenantId);
     const lines = src.lines.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, discountPct: l.discountPct, vatRate: l.vatRate }));
     const isQuote = src.kind === "QUOTE";
@@ -442,7 +455,7 @@ export async function duplicateDocument(tenantSlug: string, id: string) {
       let numbering = {};
       if (isQuote) {
         await lockTenantBilling(tx, tenantId);
-        numbering = await nextNumber(tx, tenantId, settings.quoteSeries, new Date().getFullYear());
+        numbering = await nextNumber(tx, tenantId, settings.quoteSeries, madridYear());
       }
       return tx.invoice.create({
         data: {
@@ -462,7 +475,7 @@ export async function duplicateDocument(tenantSlug: string, id: string) {
           ...(isQuote
             ? {
                 issueDate: new Date(),
-                validUntil: addDays(new Date(), settings.quoteValidityDays),
+                validUntil: madridDayPlus(new Date(), settings.quoteValidityDays),
                 showCover: src.showCover,
                 coverTitle: src.coverTitle,
                 coverSubtitle: src.coverSubtitle,
@@ -515,8 +528,11 @@ export async function convertQuoteToInvoice(tenantSlug: string, id: string) {
     if (q.status === "REJECTED") return { error: "No se puede facturar un presupuesto rechazado" };
     const settings = await getBillingSettings(tenantId);
     const lines = q.lines.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, discountPct: l.discountPct, vatRate: l.vatRate }));
-    const [inv] = await prisma.$transaction([
-      prisma.invoice.create({
+    const inv = await prisma.$transaction(async (tx) => {
+      // Claim the quote first so a double click cannot create two invoices.
+      const claimed = await tx.invoice.updateMany({ where: { id: q.id, tenantId, status: { notIn: ["INVOICED", "REJECTED"] } }, data: { status: "INVOICED" } });
+      if (claimed.count === 0) throw new BillingError("Este presupuesto ya se ha convertido en factura");
+      return tx.invoice.create({
         data: {
           ...copyClient(q),
           ...totalsData(lines, q.irpfRate),
@@ -533,9 +549,8 @@ export async function convertQuoteToInvoice(tenantSlug: string, id: string) {
           createdById: ctx.userId,
           lines: { create: linesCreate(lines) },
         },
-      }),
-      prisma.invoice.update({ where: { id: q.id }, data: { status: "INVOICED" } }),
-    ]);
+      });
+    });
     await logDocActivity(ctx, q, `convirtió ${ref(q)} en factura (${money(inv.total)})`);
     revalidateTenant(tenantSlug);
     return { success: true as const, id: inv.id };

@@ -72,7 +72,7 @@ async function coerce(ctx: TenantContext, def: FieldDef, raw: unknown): Promise<
     case "company":
     case "person":
       try {
-        await assertEntityInTenant(ctx.tenant.id, def.type === "company" ? "COMPANY" : "PERSON", str);
+        await assertEntityInTenant(ctx.tenant.id, def.type === "company" ? "COMPANY" : "PERSON", str, ownerScope(ctx));
       } catch {
         throw new ValidationError("Registro relacionado no encontrado");
       }

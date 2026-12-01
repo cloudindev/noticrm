@@ -23,7 +23,9 @@ function isPublicHttpUrl(raw: string) {
   const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local")) return false;
   if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h)) return false;
-  if (h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return false;
+  if (h === "::" || h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return false;
+  // IPv4-mapped / translated IPv6 (e.g. ::ffff:10.0.0.1) could reach private IPv4 ranges.
+  if (h.startsWith("::ffff:") || h.startsWith("64:ff9b:")) return false;
   return true;
 }
 
@@ -39,8 +41,18 @@ export async function loadPdfImage(url: string | null | undefined): Promise<stri
   if (/^data:image\/(png|jpe?g);base64,/i.test(url)) return url.length < MAX_IMAGE_BYTES * 1.4 ? url : null;
   if (!isPublicHttpUrl(url)) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(5_000), cache: "no-store", redirect: "follow" });
-    if (!res.ok) return null;
+    // Follow redirects by hand so every hop is re-checked (a public URL could redirect to an internal one).
+    let target = url;
+    let res: Response | null = null;
+    for (let hop = 0; hop < 4; hop++) {
+      res = await fetch(target, { signal: AbortSignal.timeout(5_000), cache: "no-store", redirect: "manual" });
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!location) break;
+      target = new URL(location, target).toString();
+      if (!isPublicHttpUrl(target)) return null;
+      res = null;
+    }
+    if (!res || !res.ok) return null;
     const len = Number(res.headers.get("content-length") || 0);
     if (len > MAX_IMAGE_BYTES) return null;
     const buf = new Uint8Array(await res.arrayBuffer());

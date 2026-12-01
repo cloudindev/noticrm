@@ -460,7 +460,7 @@ async function main() {
         paymentMethod: settings.paymentMethod,
         title: o.title ?? null,
         terms: o.kind === "QUOTE" ? settings.quoteTerms : null,
-        notes: o.kind === "INVOICE" ? settings.invoiceFooter : null,
+        notes: null, // the billing footer is printed from settings; don't duplicate it in notes
         showCover: o.kind === "QUOTE",
         coverTitle: o.kind === "QUOTE" ? settings.coverTitle : null,
         coverSubtitle: o.kind === "QUOTE" ? `Para ${company.name}` : null,

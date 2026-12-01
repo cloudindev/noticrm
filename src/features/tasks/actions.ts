@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { actionError, requireActionContext, type TenantContext } from "@/lib/tenant";
+import { actionError, requireActionContext, type TenantContext, ownerScope } from "@/lib/tenant";
 import { assertEntityInTenant, entityDisplayName, isEntityType, logActivity, revalidateTenant } from "@/lib/crm";
 
 async function assertAssignee(ctx: TenantContext, assigneeId: string) {
@@ -29,7 +29,7 @@ export async function createTask(
     let entityId: string | null = null;
     if (relatedEntityId && relatedEntityType) {
       if (!isEntityType(relatedEntityType)) return { error: "Registro no válido" };
-      await assertEntityInTenant(ctx.tenant.id, relatedEntityType, relatedEntityId);
+      await assertEntityInTenant(ctx.tenant.id, relatedEntityType, relatedEntityId, ownerScope(ctx));
       entityType = relatedEntityType;
       entityId = relatedEntityId;
     }

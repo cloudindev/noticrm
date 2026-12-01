@@ -1,5 +1,5 @@
 import React from "react";
-import { computeTotals, fmtDate, lineAmounts, money, num } from "../calc";
+import { computeTotals, fmtDate, lineAmounts, money, num, unitMoney } from "../calc";
 import { CoverPage } from "./cover-preview";
 
 export type PrintData = {
@@ -39,7 +39,7 @@ export function PrintDocument({ d }: { d: PrintData }) {
   return (
     <div className="print-root flex flex-col items-center gap-8 py-8 print:gap-0 print:py-0">
       {isQuote && d.cover.showCover && (
-        <div className="print-page shadow-lg print:shadow-none">
+        <div className="print-page print-cover shadow-lg print:shadow-none">
           <CoverPage
             cover={d.cover}
             issuerName={d.issuer.name}
@@ -52,9 +52,9 @@ export function PrintDocument({ d }: { d: PrintData }) {
         </div>
       )}
 
-      <div className="print-page relative flex min-h-[297mm] w-[210mm] flex-col bg-white px-[16mm] py-[14mm] text-[9.5pt] leading-snug text-zinc-900 shadow-lg print:shadow-none">
+      <div className="print-page print-sheet relative flex min-h-[297mm] w-[210mm] flex-col bg-white px-[16mm] py-[14mm] text-[9.5pt] leading-snug text-zinc-900 shadow-lg print:shadow-none">
         {d.status === "DRAFT" && !isQuote && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden print:fixed">
             <span className="rotate-[-30deg] text-[80pt] font-black tracking-widest text-zinc-100">BORRADOR</span>
           </div>
         )}
@@ -148,7 +148,7 @@ export function PrintDocument({ d }: { d: PrintData }) {
               <tr key={i} className="break-inside-avoid border-b border-zinc-200 align-top">
                 <td className="whitespace-pre-line py-2 pr-2">{l.description}</td>
                 <td className="py-2 px-1 text-right tabular-nums">{num(l.quantity)}</td>
-                <td className="py-2 px-1 text-right tabular-nums">{money(l.unitPrice, d.currency)}</td>
+                <td className="py-2 px-1 text-right tabular-nums">{unitMoney(l.unitPrice, d.currency)}</td>
                 {showDiscount && <td className="py-2 px-1 text-right tabular-nums">{l.discountPct ? `${num(l.discountPct)} %` : ""}</td>}
                 <td className="py-2 px-1 text-right tabular-nums">{l.vatRate} %</td>
                 <td className="py-2 pl-1 text-right tabular-nums">{money(lineAmounts(l).net / 100, d.currency)}</td>
@@ -243,7 +243,7 @@ export function PrintDocument({ d }: { d: PrintData }) {
         {/* Footer */}
         <footer className="relative mt-auto space-y-2 pt-8 text-[7.5pt] text-zinc-500">
           {d.hash && d.verification && (
-            <div className="rounded border border-zinc-200 px-3 py-2">
+            <div className="break-inside-avoid rounded border border-zinc-200 px-3 py-2">
               <div className="font-semibold text-zinc-600">
                 Registro de facturación encadenado · Huella {d.hash.slice(0, 8)}…{d.hash.slice(-8)}
               </div>

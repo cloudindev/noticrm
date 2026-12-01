@@ -26,7 +26,7 @@ export async function createPerson(tenantSlug: string, formData: FormData) {
     const data = readPerson(formData);
     if (!data.name) return { error: "El nombre es obligatorio" };
     if (data.email && !EMAIL_RE.test(data.email)) return { error: "Email no válido" };
-    if (data.companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", data.companyId);
+    if (data.companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", data.companyId, ownerScope(ctx));
 
     const person = await prisma.person.create({
       data: { ...data, name: data.name, tenantId: ctx.tenant.id, ownerId: ctx.userId },
@@ -65,7 +65,7 @@ export async function updatePerson(tenantSlug: string, personId: string, formDat
     const data = readPerson(formData);
     if (!data.name) return { error: "El nombre es obligatorio" };
     if (data.email && !EMAIL_RE.test(data.email)) return { error: "Email no válido" };
-    if (data.companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", data.companyId);
+    if (data.companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", data.companyId, ownerScope(ctx));
 
     await prisma.person.update({ where: { id: personId }, data: { ...data, name: data.name } });
     await logActivity({

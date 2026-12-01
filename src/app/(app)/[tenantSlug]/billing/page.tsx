@@ -2,7 +2,7 @@ import React from "react";
 import { prisma } from "@/lib/prisma";
 import { isAdmin, permissionsFor, requirePageContext } from "@/lib/tenant";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
-import { displayStatus, round2 } from "@/features/invoicing/calc";
+import { displayStatus, madridYear, round2 } from "@/features/invoicing/calc";
 import { BillingList } from "@/features/invoicing/components/billing-list";
 import { ModuleNotInstalled } from "@/features/invoicing/components/ui";
 
@@ -26,13 +26,14 @@ export default async function BillingPage({
   });
   const docs = rows.map(toListItem);
 
-  const year = new Date().getFullYear();
+  // Spanish calendar year (the server runs in UTC).
+  const year = madridYear();
   const invoices = docs.filter((d) => d.kind === "INVOICE" && d.status !== "DRAFT");
   const open = invoices.filter((d) => d.status === "ISSUED" && d.total > 0);
   const quotesOpen = docs.filter((d) => d.kind === "QUOTE" && (d.status === "DRAFT" || d.status === "SENT") && displayStatus(d) !== "EXPIRED");
   const kpis = {
     year,
-    invoicedYear: round2(invoices.filter((d) => d.issueDate && new Date(d.issueDate).getFullYear() === year).reduce((s, d) => s + d.total, 0)),
+    invoicedYear: round2(invoices.filter((d) => d.issueDate && madridYear(new Date(d.issueDate)) === year).reduce((s, d) => s + d.total, 0)),
     pending: round2(open.reduce((s, d) => s + (d.total - d.paidAmount), 0)),
     overdue: round2(open.filter((d) => displayStatus(d) === "OVERDUE").reduce((s, d) => s + (d.total - d.paidAmount), 0)),
     openQuotes: quotesOpen.length,

@@ -5,14 +5,23 @@ import CredentialsProvider from "next-auth/providers/credentials";
 declare module "next-auth" {
   interface User {
     tenantSlug?: string | null;
+    /** Password fingerprint (see passwordFingerprint in auth.ts): rotates when the password changes. */
+    pwv?: string;
   }
 }
 
+const isProduction = process.env.NODE_ENV === "production";
+
 export const authConfig = {
-  secret: process.env.AUTH_SECRET || "noticrm-fallback-secret-for-production-12345",
-  session: { strategy: "jwt" },
+  // Never fall back to a hard-coded secret in production: a missing AUTH_SECRET must fail closed
+  // (Auth.js raises MissingSecret) instead of signing sessions with a key published in the repo.
+  secret: process.env.AUTH_SECRET || (isProduction ? undefined : "noticrm-dev-only-insecure-secret"),
+  // Rolling 7-day sessions (the cookie is re-issued while the user is active).
+  session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
   trustHost: true,
-  useSecureCookies: false,
+  // Secure + __Secure- prefixed cookies in production (HTTPS on Vercel). AUTH_INSECURE_COOKIES=true is
+  // an escape hatch for self-hosting behind a plain-HTTP proxy only.
+  useSecureCookies: isProduction && process.env.AUTH_INSECURE_COOKIES !== "true",
   providers: [
     CredentialsProvider({
       name: "Credentials",

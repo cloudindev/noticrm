@@ -2,8 +2,9 @@
 
 import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
-import { actionError, requireActionContext } from "@/lib/tenant";
+import { actionError, requireActionContext, ownerScope } from "@/lib/tenant";
 import { EMAIL_RE, assertEntityInTenant, logActivity, revalidateTenant } from "@/lib/crm";
+import { RATE_LIMITS, rateLimitAll, rateLimitMessage } from "@/lib/rate-limit";
 
 const FROM = process.env.EMAIL_FROM || "NotiCRM <no-reply@noticrm.cloudin.pro>";
 
@@ -31,9 +32,10 @@ export async function sendOrLogEmail(
     if (!EMAIL_RE.test(to)) return { error: "Email del destinatario no válido" };
     if (!subject) return { error: "El asunto es obligatorio" };
     if (!body) return { error: "El mensaje está vacío" };
-    if (input.personId) await assertEntityInTenant(ctx.tenant.id, "PERSON", input.personId);
-    if (input.companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", input.companyId);
-    if (input.leadId) await assertEntityInTenant(ctx.tenant.id, "LEAD", input.leadId);
+    if (subject.length > 300 || body.length > 50_000) return { error: "El email es demasiado largo" };
+    if (input.personId) await assertEntityInTenant(ctx.tenant.id, "PERSON", input.personId, ownerScope(ctx));
+    if (input.companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", input.companyId, ownerScope(ctx));
+    if (input.leadId) await assertEntityInTenant(ctx.tenant.id, "LEAD", input.leadId, ownerScope(ctx));
 
     let status = "LOGGED";
     let sendError: string | null = null;
@@ -41,6 +43,12 @@ export async function sendOrLogEmail(
       if (!process.env.RESEND_API_KEY) {
         return { error: "El envío de emails no está configurado (falta RESEND_API_KEY)." };
       }
+      // Anti-spam: NotiCRM's sending domain must not become an open relay.
+      const limited = await rateLimitAll([
+        [RATE_LIMITS.emailSendUser, ctx.userId],
+        [RATE_LIMITS.emailSendTenant, ctx.tenant.id],
+      ]);
+      if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
       const resend = new Resend(process.env.RESEND_API_KEY);
       const { error } = await resend.emails.send({
         from: FROM,

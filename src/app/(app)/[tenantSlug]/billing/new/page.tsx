@@ -5,8 +5,9 @@ import { isBillingInstalled, loadEditorData } from "@/features/invoicing/server"
 import { DocumentEditor } from "@/features/invoicing/components/document-editor";
 import { ModuleNotInstalled } from "@/features/invoicing/components/ui";
 import type { DocInput } from "@/features/invoicing/types";
+import { madridDay } from "@/features/invoicing/calc";
 
-const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+const addDays = (d: Date, n: number) => madridDay(d.getTime() + n * 86_400_000);
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default async function NewBillingDocPage({

@@ -11,7 +11,7 @@ export default auth((req) => {
   // Bypass logic for public static paths and auth routes
   if (
     pathname.startsWith("/_next") ||
-    pathname.includes("/api/") ||
+    pathname.startsWith("/api/") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/register") ||
     pathname.startsWith("/forgot-password") ||

@@ -8,6 +8,9 @@ import { readFile } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
+/** Types that may render inline. Anything else (HTML, SVG, XML…) is always downloaded, so a stored file can never run script on this origin. */
+const INLINE_TYPES = new Set(["application/pdf", "image/png", "image/jpeg"]);
+
 const deny = (status: number, message: string) => NextResponse.json({ error: message }, { status });
 
 /** RFC 6266 filename with a plain-ASCII fallback. */
@@ -36,10 +39,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     console.warn(`[files] could not read ${file.id} (${file.backend}): ${(err as Error)?.message ?? "error"}`);
     return deny(502, "No se pudo leer el archivo");
   }
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const type = INLINE_TYPES.has(file.contentType.toLowerCase()) ? file.contentType : "application/octet-stream";
+  const inline = req.nextUrl.searchParams.get("inline") === "1" && type !== "application/octet-stream";
   return new NextResponse(new Uint8Array(body), {
     headers: {
-      "Content-Type": file.contentType,
+      "Content-Type": type,
       "Content-Length": String(body.length),
       "Content-Disposition": disposition(inline ? "inline" : "attachment", file.filename),
       "Cache-Control": "private, no-store",

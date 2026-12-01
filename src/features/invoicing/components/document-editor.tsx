@@ -31,7 +31,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { Permissions } from "@/lib/tenant";
-import { IRPF_RATES, PAYMENT_METHODS, VAT_RATES, computeTotals, dateInput, docLabel, fmtDate, lineAmounts, money, round2 } from "../calc";
+import { IRPF_RATES, PAYMENT_METHODS, VAT_RATES, computeTotals, dateInput, docLabel, fmtDate, lineAmounts, madridDay, money, round2 } from "../calc";
 import type { ClientInput, CompanyOption, DocDTO, DocInput, EditorSettings, LeadOption } from "../types";
 import {
   convertQuoteToInvoice,
@@ -192,7 +192,7 @@ export function DocumentEditor(p: Props) {
 
   const issue = async () => {
     if (!p.settings.issuerReady) {
-      toast.error("Completa la razón social y el NIF del emisor en Ajustes de facturación antes de emitir");
+      toast.error("Completa la razón social, el NIF y el domicilio del emisor en Ajustes de facturación antes de emitir");
       return;
     }
     if (!confirm("Al emitir se asigna el número definitivo y la factura ya no podrá modificarse ni eliminarse. ¿Continuar?")) return;
@@ -273,7 +273,8 @@ export function DocumentEditor(p: Props) {
   return (
     <div className="flex h-full flex-col bg-background">
       {/* Top bar */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/40 px-6">
+      {/* Wraps on narrow screens so every action stays reachable (no hidden overflow). */}
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/40 px-4 py-2 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Link href={`${base}${isQuote ? "?tab=quotes" : ""}`} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ChevronLeft size={16} /> Facturación
@@ -284,7 +285,7 @@ export function DocumentEditor(p: Props) {
           {esign?.current && <SignatureBadge display={esign.current.display} />}
           {editable && dirty && doc && <span className="text-[11px] text-amber-600">Cambios sin guardar</span>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {doc && (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={openPdf} disabled={!!busy}>
               <FileDown size={14} /> PDF
@@ -360,7 +361,7 @@ export function DocumentEditor(p: Props) {
                 <DropdownMenuItem className="text-[13px]" onClick={() => (window.location.href = `${base}/${doc.id}/pdf`)}>
                   <FileDown size={14} /> {DF.downloadPdf}
                 </DropdownMenuItem>
-                {p.permissions.canCreate && (
+                {p.permissions.canCreate && !isRect && (
                   <DropdownMenuItem className="text-[13px]" onClick={duplicate}>
                     <Copy size={14} /> Duplicar
                   </DropdownMenuItem>
@@ -673,6 +674,7 @@ export function DocumentEditor(p: Props) {
                     <CoverPreview
                       cover={form.cover}
                       issuerName={p.settings.issuerName}
+                      logoUrl={p.settings.logoUrl}
                       clientName={form.client.name}
                       number={doc?.fullNumber ?? null}
                     />
@@ -912,7 +914,7 @@ function PaymentsCard({ tenantSlug, doc, pending, canEdit }: { tenantSlug: strin
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => madridDay());
   const [method, setMethod] = useState(doc.input.paymentMethod || "Transferencia bancaria");
   const [busy, setBusy] = useState(false);
 

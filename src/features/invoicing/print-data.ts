@@ -15,11 +15,28 @@ export type PrintableDoc = Prisma.InvoiceGetPayload<{ include: typeof printInclu
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
+const squash = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * The settings footer is printed at the bottom of every invoice. Older documents (and the demo
+ * seeds) copied that same text into the invoice notes: never print it twice. Identical text stays
+ * in the footer; notes that merely contain it keep it and drop the footer.
+ */
+export function dedupeNotesFooter(notes: string | null | undefined, footer: string | null | undefined) {
+  const n = notes?.trim() ? notes : null;
+  const f = footer?.trim() ? footer : null;
+  if (!n || !f) return { notes: n, footer: f };
+  if (squash(n) === squash(f)) return { notes: null, footer: f };
+  if (squash(n).includes(squash(f))) return { notes: n, footer: null };
+  return { notes: n, footer: f };
+}
+
 export async function buildPrintData(inv: PrintableDoc): Promise<PrintData> {
   const settings = await getBillingSettings(inv.tenantId);
   // Issued invoices (and sent quotes) use the frozen issuer snapshot; drafts show current settings.
   const frozen = !!inv.issuerName || !!inv.issuerTaxId;
   const live = issuerSnapshot(settings);
+  const text = dedupeNotesFooter(inv.notes, inv.kind === "INVOICE" ? settings.invoiceFooter : null);
   return {
     kind: inv.kind as PrintData["kind"],
     type: inv.type as PrintData["type"],
@@ -29,7 +46,7 @@ export async function buildPrintData(inv: PrintableDoc): Promise<PrintData> {
     dueDate: iso(inv.dueDate),
     validUntil: iso(inv.validUntil),
     title: inv.title,
-    notes: inv.notes,
+    notes: text.notes,
     terms: inv.terms,
     paymentMethod: inv.paymentMethod || settings.paymentMethod,
     irpfRate: inv.irpfRate,
@@ -53,7 +70,7 @@ export async function buildPrintData(inv: PrintableDoc): Promise<PrintData> {
       email: inv.clientEmail,
     },
     lines: inv.lines.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, discountPct: l.discountPct, vatRate: l.vatRate })),
-    footer: inv.kind === "INVOICE" ? settings.invoiceFooter : null,
+    footer: text.footer,
     cover: {
       showCover: inv.showCover,
       title: inv.coverTitle ?? settings.coverTitle,

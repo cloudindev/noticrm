@@ -27,11 +27,35 @@ function keywords(question: string) {
   ].slice(0, 8);
 }
 
+/** Notes and activity hang off records: limit them to the sections (and owned records) the member can see. */
+async function visibleRecordsWhere(ctx: TenantContext, scope: { ownerId?: string }) {
+  const m = ctx.membership;
+  const sections = (
+    [
+      ["COMPANY", "companies"],
+      ["PERSON", "people"],
+      ["LEAD", "leads"],
+    ] as const
+  ).filter(([, section]) => canAccess(m, section));
+  if (!sections.length) return { entityType: { in: [] as string[] } };
+  if (!scope.ownerId) return { entityType: { in: sections.map(([t]) => t as string) } };
+  const where = { tenantId: ctx.tenant.id, ownerId: scope.ownerId };
+  const idsFor = async (t: "COMPANY" | "PERSON" | "LEAD") =>
+    (t === "COMPANY"
+      ? await prisma.company.findMany({ where, select: { id: true } })
+      : t === "PERSON"
+        ? await prisma.person.findMany({ where, select: { id: true } })
+        : await prisma.lead.findMany({ where, select: { id: true } })
+    ).map((r) => r.id);
+  return { OR: await Promise.all(sections.map(async ([t]) => ({ entityType: t as string, entityId: { in: await idsFor(t) } }))) };
+}
+
 /** Builds a compact, permission-aware snapshot of the CRM for the assistant. */
 export async function buildCrmContext(ctx: TenantContext, question: string): Promise<string> {
   const tenantId = ctx.tenant.id;
   const scope = ownerScope(ctx);
   const m = ctx.membership;
+  const recordWhere = await visibleRecordsWhere(ctx, scope);
   const out: string[] = [];
   const now = new Date();
 
@@ -111,7 +135,7 @@ export async function buildCrmContext(ctx: TenantContext, question: string): Pro
           })
         : [],
       prisma.note.findMany({
-        where: { tenantId, OR: words.map((w) => ({ content: { contains: w, mode: "insensitive" as const } })) },
+        where: { tenantId, AND: [recordWhere, { OR: words.map((w) => ({ content: { contains: w, mode: "insensitive" as const } })) }] },
         orderBy: { createdAt: "desc" },
         take: 10,
       }),
@@ -149,7 +173,7 @@ export async function buildCrmContext(ctx: TenantContext, question: string): Pro
   }
 
   const activity = await prisma.activity.findMany({
-    where: { tenantId },
+    where: { tenantId, ...recordWhere },
     include: { actor: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
     take: 15,

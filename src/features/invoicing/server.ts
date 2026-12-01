@@ -307,8 +307,9 @@ export async function loadEditorData(ctx: TenantContext) {
   const editorSettings: EditorSettings = {
     defaultVatRate: settings.defaultVatRate,
     paymentTermsDays: settings.paymentTermsDays,
-    issuerReady: !!settings.legalName?.trim() && isSpanishTaxId(settings.taxId),
+    issuerReady: !!settings.legalName?.trim() && isSpanishTaxId(settings.taxId) && !!settings.address?.trim(),
     issuerName: settings.legalName,
+    logoUrl: settings.logoUrl,
     canManageSettings: isAdmin(ctx.membership),
   };
   return { companies: companies.map(companyOption), leads: leads as LeadOption[], settings, editorSettings };

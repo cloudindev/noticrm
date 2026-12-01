@@ -23,9 +23,29 @@ export const fromCents = (cents: number) => cents / 100;
 /** Rounds a euro amount to 2 decimals. */
 export const round2 = (euros: number) => fromCents(toCents(euros));
 
+/** Quantities and unit prices are stored with up to 4 decimals (see parseLines in actions.ts). */
+const SCALE = 10_000;
+const BIG_SCALE_TO_CENTS = BigInt((SCALE * SCALE) / 100); // qty×1e4 · price×1e4 → cents
+
+/**
+ * Exact line gross in cents: qty × unit price on integers (1/10 000 units, BigInt so large
+ * amounts never lose precision), rounded half away from zero once. The unit price is NOT rounded
+ * to cents first: 1 000 × 0,0125 € = 12,50 € (not 1 000 × 0,01 €).
+ */
+function grossCents(quantity: number, unitPrice: number) {
+  const q = Math.round((Number(quantity) || 0) * SCALE);
+  const p = Math.round((Number(unitPrice) || 0) * SCALE);
+  const prod = BigInt(q) * BigInt(p);
+  const neg = prod < BigInt(0);
+  const abs = neg ? -prod : prod;
+  let cents = abs / BIG_SCALE_TO_CENTS;
+  if ((abs % BIG_SCALE_TO_CENTS) * BigInt(2) >= BIG_SCALE_TO_CENTS) cents += BigInt(1);
+  const n = Number(cents);
+  return neg ? -n : n;
+}
+
 export function lineAmounts(l: CalcLine) {
-  const priceCents = toCents(l.unitPrice);
-  const gross = roundHalfAway((Number(l.quantity) || 0) * priceCents);
+  const gross = grossCents(l.quantity, l.unitPrice);
   const pct = Math.min(Math.max(Number(l.discountPct) || 0, 0), 100);
   const discount = roundHalfAway((gross * pct) / 100);
   const net = gross - discount;
@@ -72,25 +92,46 @@ export function computeTotals(lines: CalcLine[], irpfRate: number): Totals {
   };
 }
 
-const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// es-ES (CLDR) skips the thousands separator on 4-digit numbers ("3333,31 €" next to "12.500,00 €"):
+// invoices always group so amounts line up and read the same in every column.
+type NumberFormatOpts = Omit<Intl.NumberFormatOptions, "useGrouping"> & { useGrouping?: boolean | "always" | "auto" | "min2" };
+const nf = (o: NumberFormatOpts) => new Intl.NumberFormat("es-ES", { useGrouping: "always", ...o } as Intl.NumberFormatOptions);
+const eur = nf({ style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const eurUnit = nf({ style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 export const money = (n: number | null | undefined, currency = "EUR") =>
   n === null || n === undefined
     ? "—"
     : currency === "EUR"
       ? eur.format(n)
-      : new Intl.NumberFormat("es-ES", { style: "currency", currency, minimumFractionDigits: 2 }).format(n);
+      : nf({ style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+
+/** Unit prices keep up to 4 decimals (0,0125 €) so the document shows the price actually charged. */
+export const unitMoney = (n: number | null | undefined, currency = "EUR") =>
+  n === null || n === undefined
+    ? "—"
+    : currency === "EUR"
+      ? eurUnit.format(n)
+      : nf({ style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
 
 export const num = (n: number) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 }).format(n);
 
 export const fmtDate = (d: string | Date | null | undefined) =>
   d ? new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Madrid" }).format(new Date(d)) : "—";
 
-/** yyyy-mm-dd for <input type="date">. */
-export const dateInput = (d: string | Date | null | undefined) => {
-  if (!d) return "";
+// Invoicing works on Spanish calendar days: server (UTC on Vercel) and browser must agree on "today".
+const madridIso = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Madrid" });
+
+/** yyyy-mm-dd of the Europe/Madrid calendar day containing `d` ("" when invalid). */
+export const madridDay = (d: string | Date | number = Date.now()) => {
   const x = new Date(d);
-  return Number.isNaN(x.getTime()) ? "" : x.toISOString().slice(0, 10);
+  return Number.isNaN(x.getTime()) ? "" : madridIso.format(x);
 };
+
+/** Year of the Europe/Madrid calendar day containing `d` (invoice numbering series year). */
+export const madridYear = (d: Date = new Date()) => Number(madridDay(d).slice(0, 4));
+
+/** yyyy-mm-dd for <input type="date"> (Europe/Madrid calendar day, same day fmtDate shows). */
+export const dateInput = (d: string | Date | null | undefined) => (d ? madridDay(d) : "");
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   DRAFT: { label: "Borrador", cls: "bg-muted text-muted-foreground" },
@@ -105,18 +146,18 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
   EXPIRED: { label: "Caducado", cls: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400" },
 };
 
-const startOfToday = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-};
-
 /** Status shown in the UI: adds the computed "Vencida" / "Caducado" states. */
 export function displayStatus(d: { kind: string; status: string; dueDate?: string | Date | null; validUntil?: string | Date | null; total?: number }) {
   // Negative (rectifying) invoices are never "overdue": there is nothing to collect.
   const collectable = d.total === undefined || d.total > 0;
-  if (d.kind === "INVOICE" && d.status === "ISSUED" && collectable && d.dueDate && new Date(d.dueDate) < startOfToday()) return "OVERDUE";
-  if (d.kind === "QUOTE" && d.status === "SENT" && d.validUntil && new Date(d.validUntil) < startOfToday()) return "EXPIRED";
+  // Compare Europe/Madrid calendar days so server and browser always agree (no hydration mismatch).
+  const today = madridDay();
+  const before = (x: string | Date) => {
+    const day = madridDay(x);
+    return !!day && day < today;
+  };
+  if (d.kind === "INVOICE" && d.status === "ISSUED" && collectable && d.dueDate && before(d.dueDate)) return "OVERDUE";
+  if (d.kind === "QUOTE" && d.status === "SENT" && d.validUntil && before(d.validUntil)) return "EXPIRED";
   return d.status;
 }
 

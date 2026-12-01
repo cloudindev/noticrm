@@ -43,8 +43,12 @@ export async function logActivity(args: {
 }
 
 /** Verifies that a record id belongs to the tenant (prevents cross-tenant linking). */
-export async function assertEntityInTenant(tenantId: string, type: EntityType, id: string) {
-  const where = { id, tenantId };
+/**
+ * Throws unless the record exists in the tenant. Pass `ownerScope(ctx)` so members limited to their
+ * own records can't link to (and learn the name of) records they can't see.
+ */
+export async function assertEntityInTenant(tenantId: string, type: EntityType, id: string, scope: { ownerId?: string } = {}) {
+  const where = { id, tenantId, ...scope };
   const found =
     type === "COMPANY"
       ? await prisma.company.findFirst({ where, select: { id: true } })

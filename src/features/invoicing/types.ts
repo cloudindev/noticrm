@@ -106,5 +106,6 @@ export type EditorSettings = {
   paymentTermsDays: number;
   issuerReady: boolean;
   issuerName: string | null;
+  logoUrl?: string | null;
   canManageSettings: boolean;
 };

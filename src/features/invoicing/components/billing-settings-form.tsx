@@ -53,7 +53,7 @@ export function BillingSettingsForm({ tenantSlug, initial }: { tenantSlug: strin
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[960px] space-y-6 px-6 py-6">
           <Card title="Datos del emisor">
-            <p className="mb-4 text-[12px] text-muted-foreground">Aparecen en todas las facturas. La razón social y el NIF son obligatorios para emitir.</p>
+            <p className="mb-4 text-[12px] text-muted-foreground">Aparecen en todas las facturas. La razón social, el NIF y la dirección son obligatorios para emitir.</p>
             <div className="grid gap-3 sm:grid-cols-6">
               <Field label="Razón social" className="sm:col-span-4">{text("legalName", { placeholder: "Mi Empresa S.L." })}</Field>
               <Field label="NIF / CIF" className="sm:col-span-2">{text("taxId", { placeholder: "B12345678" })}</Field>

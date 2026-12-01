@@ -1,5 +1,6 @@
 "use server";
 
+import { RATE_LIMITS, rateLimit, rateLimitMessage } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { EMAIL_RE, isEntityType, logActivity, logoFromWebsite, revalidateTenant } from "@/lib/crm";
@@ -84,6 +85,8 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
     const section = entityType === "COMPANY" ? "companies" : entityType === "PERSON" ? "people" : "leads";
     const ctx = await requireActionContext(tenantSlug, { section, operation: "create" });
     if (rows.length === 0) return { error: "El archivo no tiene filas" };
+    const limited = await rateLimit(RATE_LIMITS.csvImport, ctx.userId);
+    if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
     if (rows.length > 5000) return { error: "Máximo 5.000 filas por importación" };
 
     const companyCache = new Map<string, string>();

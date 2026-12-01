@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { actionError, requireActionContext } from "@/lib/tenant";
+import { actionError, requireActionContext, ownerScope } from "@/lib/tenant";
 import { assertEntityInTenant, clean, logActivity, revalidateTenant } from "@/lib/crm";
 import { deleteRecord, updateRecordField } from "@/features/records/actions";
 import { LEAD_SOURCES, isStage, stageProbability } from "./constants";
@@ -15,8 +15,8 @@ export async function createLead(tenantSlug: string, formData: FormData) {
     if (!name) return { error: "El nombre es obligatorio" };
     const companyId = f("companyId");
     const personId = f("personId");
-    if (companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", companyId);
-    if (personId) await assertEntityInTenant(ctx.tenant.id, "PERSON", personId);
+    if (companyId) await assertEntityInTenant(ctx.tenant.id, "COMPANY", companyId, ownerScope(ctx));
+    if (personId) await assertEntityInTenant(ctx.tenant.id, "PERSON", personId, ownerScope(ctx));
 
     const rawValue = f("value");
     const value = rawValue ? Number(rawValue.replace(",", ".")) : null;
@@ -83,7 +83,7 @@ export async function getPipelineSummary(tenantSlug: string) {
   const ctx = await requireActionContext(tenantSlug, { section: "leads" });
   const rows = await prisma.lead.groupBy({
     by: ["status"],
-    where: { tenantId: ctx.tenant.id },
+    where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) },
     _count: { _all: true },
     _sum: { value: true },
   });

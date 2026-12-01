@@ -11,6 +11,9 @@ import { StatusBadge, primaryBtn } from "./ui";
 
 type Kpis = { invoicedYear: number; pending: number; overdue: number; openQuotes: number; openQuotesValue: number; year: number };
 
+/** Case- and accent-insensitive search ("facturacion" finds "Facturación"). */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 const INVOICE_FILTERS = ["ALL", "DRAFT", "ISSUED", "OVERDUE", "PAID", "CANCELLED"];
 const QUOTE_FILTERS = ["ALL", "DRAFT", "SENT", "ACCEPTED", "REJECTED", "INVOICED", "EXPIRED"];
 
@@ -50,12 +53,12 @@ export function BillingList({
   }, [ofKind]);
 
   const rows = useMemo(() => {
-    const t = q.trim().toLowerCase();
+    const t = fold(q.trim());
     return ofKind.filter((d) => {
       const s = displayStatus(d);
       if (status !== "ALL" && !(s === status || (status === "ISSUED" && s === "OVERDUE") || (status === "SENT" && s === "EXPIRED"))) return false;
       if (!t) return true;
-      return [d.fullNumber, d.clientName, d.title].some((x) => x?.toLowerCase().includes(t));
+      return [d.fullNumber, d.clientName, d.title].some((x) => x && fold(x).includes(t));
     });
   }, [ofKind, status, q]);
 
@@ -69,24 +72,24 @@ export function BillingList({
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/40 px-6">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/40 px-4 sm:px-6">
         <div className="flex items-center gap-2.5">
           <Receipt size={16} className="text-muted-foreground" />
           <h1 className="text-sm font-semibold tracking-tight">Facturación</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {isAdmin && (
-            <Link href={`${base}/settings`} className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/60 px-2.5 text-[12px] font-medium hover:bg-muted/50">
-              <Settings size={13} /> Ajustes
+            <Link href={`${base}/settings`} title="Ajustes de facturación" className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/60 px-2.5 text-[12px] font-medium hover:bg-muted/50">
+              <Settings size={13} /> <span className="hidden sm:inline">Ajustes</span>
             </Link>
           )}
           {canCreate && (
             <>
               <Link href={`${base}/new?kind=quote`} className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/60 px-2.5 text-[12px] font-medium hover:bg-muted/50">
-                <Plus size={13} /> Nuevo presupuesto
+                <Plus size={13} /> <span className="sm:hidden">Presupuesto</span><span className="hidden sm:inline">Nuevo presupuesto</span>
               </Link>
               <Link href={`${base}/new?kind=invoice`} className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium", primaryBtn)}>
-                <Plus size={13} /> Nueva factura
+                <Plus size={13} /> <span className="sm:hidden">Factura</span><span className="hidden sm:inline">Nueva factura</span>
               </Link>
             </>
           )}
@@ -165,7 +168,7 @@ export function BillingList({
             {rows.map((d) => (
               <tr key={d.id} className="cursor-pointer hover:bg-muted/30" onClick={() => router.push(`${base}/${d.id}`)}>
                 <td className="border-b border-border/40 px-6 py-2.5">
-                  <Link href={`${base}/${d.id}`} className="flex items-center gap-2 font-medium" onClick={(e) => e.stopPropagation()}>
+                  <Link href={`${base}/${d.id}`} className="flex items-center gap-2 whitespace-nowrap font-medium" onClick={(e) => e.stopPropagation()}>
                     {d.kind === "QUOTE" ? <FileText size={14} className="text-muted-foreground" /> : <Receipt size={14} className="text-muted-foreground" />}
                     <span className={cn(!d.fullNumber && "text-muted-foreground")}>{d.fullNumber ?? "Borrador"}</span>
                     {d.type === "RECTIFYING" && <span className="rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">R</span>}
