@@ -113,6 +113,9 @@ model Tenant {
   signatureRequests SignatureRequest[]
   storedFiles       StoredFile[]
 
+  // Web forms module (Contact Form 7 → leads)
+  webForms WebFormEndpoint[]
+
   // Billing & Subscriptions
   stripeCustomerId       String?   @unique
   stripeSubscriptionId   String?   @unique
@@ -752,4 +755,27 @@ model StoredFile {
   createdAt DateTime @default(now())
 
   @@index([tenantId])
+}
+
+// ------------------------------ Web forms (Contact Form 7) module ------------------------------
+
+// Inbound endpoint for a website's forms: POST /api/inbound/cf7/{token} creates person + company + lead.
+model WebFormEndpoint {
+  id             String    @id @default(cuid())
+  tenantId       String
+  provider       String    @default("cf7")
+  // Capability token in the URL (random 32 bytes, base64url). Rotating it invalidates the old URL.
+  token          String    @unique
+  enabled        Boolean   @default(true)
+  // Default owner of the records it creates (a member of the tenant); falls back to the workspace owner.
+  ownerId        String?
+  receivedCount  Int       @default(0)
+  lastReceivedAt DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, provider])
 }

@@ -18,6 +18,7 @@ import {
   Receipt,
   Scale,
   Search,
+  Webhook,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,22 @@ const MODULES: Mod[] = [
     brandLogo: true,
     available: true,
     features: ["5 firmas de bienvenida", "Verificación opcional por SMS", "Informe de evidencias"],
+  },
+  {
+    id: "cf7",
+    title: "Formularios CF7 WordPress",
+    description:
+      "Conecta los formularios de Contact Form 7 de tu web WordPress: cada envío crea el contacto, la empresa y una oportunidad con origen «Web» en NotiCRM.",
+    category: "Prospectos",
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-[#E8572A] text-white">
+        <Webhook size={24} />
+      </span>
+    ),
+    brandLogo: true,
+    available: true,
+    badge: "Nuevo",
+    features: ["Plugin gratuito CF7 to Webhook", "Sin contactos duplicados", "Responsable asignado automáticamente"],
   },
   {
     id: "google",
@@ -135,19 +152,21 @@ export function MarketplaceClient({
   billingInstalled,
   isAdmin,
   esign,
+  cf7Installed,
 }: {
   tenantSlug: string;
   billingInstalled: boolean;
   isAdmin: boolean;
   /** DocuFirma: configured on the server (partner key) and enabled for this workspace. */
   esign: { configured: boolean; enabled: boolean };
+  cf7Installed: boolean;
 }) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeCategory, setActiveCategory] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
 
-  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled);
+  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled) || (m.id === "cf7" && cf7Installed);
   const esignSettings = `/${tenantSlug}/settings/modules/docufirma`;
 
   const toggle = async (m: Mod) => {
@@ -268,6 +287,20 @@ export function MarketplaceClient({
                     <Button variant="outline" size="sm" disabled>
                       Próximamente
                     </Button>
+                  ) : mod.id === "cf7" ? (
+                    isAdmin ? (
+                      <Link
+                        href={`/${tenantSlug}/settings/modules/cf7`}
+                        className={cn(
+                          "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[0.8rem] font-medium",
+                          isInstalled ? "border border-border/60 hover:bg-muted" : "bg-[#2f6bff] text-white hover:bg-[#1a55e8]"
+                        )}
+                      >
+                        {isInstalled ? "Gestionar" : "Configurar"} <ArrowRight size={13} />
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">{isInstalled ? "Activo en este espacio" : "Solo administradores pueden instalarlo"}</span>
+                    )
                   ) : mod.id === "esign" ? (
                     !esign.configured ? (
                       <Button variant="outline" size="sm" disabled>

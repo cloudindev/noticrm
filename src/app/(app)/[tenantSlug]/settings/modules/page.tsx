@@ -1,12 +1,13 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Blocks, PenLine, Receipt } from "lucide-react";
+import { ArrowRight, Blocks, PenLine, Receipt, Webhook } from "lucide-react";
 import { isAdmin, requirePageContext } from "@/lib/tenant";
 import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
 import { SettingsPage } from "@/features/settings/components/settings-page";
 import { isBillingInstalled } from "@/features/invoicing/server";
 import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
 import { DF } from "@/features/docufirma/messages";
+import { isCf7Installed } from "@/features/webforms/server";
 
 export const metadata = { title: "Módulos | Ajustes | NotiCRM" };
 
@@ -40,6 +41,14 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
       status: !configured ? DF.notConfigured : esignOn ? "Activo" : "Inactivo",
       on: esignOn,
       href: `/${tenantSlug}/settings/modules/docufirma`,
+    },
+    {
+      icon: <Webhook size={18} className="text-[#E8572A]" />,
+      title: "Formularios CF7 WordPress",
+      description: "Los formularios de Contact Form 7 de tu web crean oportunidades con origen «Web».",
+      status: isCf7Installed(ctx.tenant) ? "Instalado" : "No instalado",
+      on: isCf7Installed(ctx.tenant),
+      href: `/${tenantSlug}/settings/modules/cf7`,
     },
   ];
 

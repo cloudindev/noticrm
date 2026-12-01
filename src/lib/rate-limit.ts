@@ -58,6 +58,9 @@ export const RATE_LIMITS = {
   emailSendUser: { name: "email-send:user", limit: 30, windowMs: HOUR },
   emailSendTenant: { name: "email-send:tenant", limit: 200, windowMs: DAY },
   inviteSendTenant: { name: "invite-send:tenant", limit: 50, windowMs: DAY },
+  // Public web form endpoint (/api/inbound/cf7/{token}), keyed by endpoint id.
+  webFormEndpoint: { name: "webform:endpoint", limit: 30, windowMs: MIN },
+  webFormEndpointDaily: { name: "webform:endpoint-day", limit: 1000, windowMs: DAY },
 } as const satisfies Record<string, RateLimitRule>;
 
 /* --------------------------------------------------------------------------

@@ -3,11 +3,12 @@ import { isAdmin, requirePageContext } from "@/lib/tenant";
 import { isBillingInstalled } from "@/features/invoicing/server";
 import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
 import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
+import { isCf7Installed } from "@/features/webforms/server";
 import { MarketplaceClient } from "./marketplace-client";
 
 export default async function MarketplacePage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
   const ctx = await requirePageContext(tenantSlug);
   const esign = { configured: isDocuFirmaConfigured(), enabled: isDocuFirmaActive(await getDocuFirmaRow(ctx.tenant.id)) };
-  return <MarketplaceClient tenantSlug={tenantSlug} billingInstalled={isBillingInstalled(ctx.tenant)} isAdmin={isAdmin(ctx.membership)} esign={esign} />;
+  return <MarketplaceClient tenantSlug={tenantSlug} billingInstalled={isBillingInstalled(ctx.tenant)} isAdmin={isAdmin(ctx.membership)} esign={esign} cf7Installed={isCf7Installed(ctx.tenant)} />;
 }

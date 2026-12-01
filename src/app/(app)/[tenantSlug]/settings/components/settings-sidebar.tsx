@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine } from "lucide-react";
+import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +53,7 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
             links: [
               { href: `${base}/modules`, label: "Módulos instalados", icon: Blocks, keywords: "módulos marketplace instalar facturación firma" },
               { href: `${base}/modules/docufirma`, label: "Firma electrónica", icon: PenLine, keywords: "firma electrónica docufirma firmar presupuestos sms plan pro packs" },
+              { href: `${base}/modules/cf7`, label: "Formularios CF7", icon: Webhook, keywords: "formularios web wordpress contact form 7 cf7 webhook leads prospectos origen web" },
             ],
           },
         ]
