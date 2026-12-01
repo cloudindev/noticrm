@@ -14,7 +14,6 @@ import {
   Hammer,
   Mail,
   Megaphone,
-  PenTool,
   Plus,
   Receipt,
   Scale,
@@ -26,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { setBillingModule } from "@/features/invoicing/actions";
+import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 
 const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Sectores", "Prospectos"];
 
@@ -38,6 +38,8 @@ type Mod = {
   available?: boolean;
   badge?: string;
   features?: string[];
+  /** The icon is a full brand mark (own background): render it without the bordered tile. */
+  brandLogo?: boolean;
 };
 
 const MODULES: Mod[] = [
@@ -51,6 +53,17 @@ const MODULES: Mod[] = [
     available: true,
     badge: "Nuevo",
     features: ["Facturas y rectificativas", "Presupuestos con portada", "Registro encadenado (SHA-256)"],
+  },
+  {
+    id: "esign",
+    title: "Firma electrónica DocuFirma",
+    description:
+      "Envía presupuestos a firmar con DocuFirma: firma electrónica avanzada con sello de tiempo cualificado, por email o en persona, y el PDF firmado se guarda en el presupuesto.",
+    category: "Productividad",
+    icon: <DocuFirmaLogo className="size-[46px]" />,
+    brandLogo: true,
+    available: true,
+    features: ["5 firmas de bienvenida", "Verificación opcional por SMS", "Informe de evidencias"],
   },
   {
     id: "google",
@@ -100,16 +113,6 @@ const MODULES: Mod[] = [
     description: "Almacenamiento en la nube con estructura de carpetas vinculada a tus prospectos y empresas.",
     category: "Productividad",
     icon: <FileText size={24} className="text-gray-500" />,
-  },
-  {
-    id: "esign",
-    title: "Firma electrónica",
-    description:
-      "Envía presupuestos a firmar con DocuFirma: firma electrónica avanzada con sello de tiempo cualificado, por email o en persona, y el PDF firmado se guarda en el presupuesto.",
-    category: "Productividad",
-    icon: <PenTool size={24} className="text-cyan-600" />,
-    available: true,
-    features: ["5 firmas de bienvenida", "Verificación opcional por SMS", "Informe de evidencias"],
   },
   {
     id: "meta-leads",
@@ -223,7 +226,11 @@ export function MarketplaceClient({
                 )}
               >
                 <div className="flex items-start justify-between p-6 pb-4">
-                  <div className="flex items-center justify-center rounded-lg border border-border/50 bg-background p-2.5 shadow-sm">{mod.icon}</div>
+                  {mod.brandLogo ? (
+                    <div className="flex rounded-[13px] shadow-sm">{mod.icon}</div>
+                  ) : (
+                    <div className="flex items-center justify-center rounded-lg border border-border/50 bg-background p-2.5 shadow-sm">{mod.icon}</div>
+                  )}
                   {isInstalled ? (
                     <Badge variant="outline" className="border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-xs text-emerald-700 dark:text-emerald-400">
                       <Check size={12} className="mr-0.5" /> Instalado
