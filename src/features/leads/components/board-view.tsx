@@ -61,7 +61,7 @@ export function BoardView({ leads, onDragEnd, tenantSlug, canEdit = true }: Boar
                                 <div className="font-semibold text-[13px] leading-snug">{lead.name}</div>
                                 {lead.value !== null && (
                                   <span className="shrink-0 text-[11px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                                    {formatMoney(lead.value, lead.currency)}
+                                    {formatMoney(lead.value)}
                                   </span>
                                 )}
                               </div>

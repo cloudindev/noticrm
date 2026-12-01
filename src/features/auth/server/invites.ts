@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { syncSubscriptionSeats } from "@/features/billing/server/seats";
 import { getAppUrl } from "./app-url";
 import { emailLayout, escapeHtml, sendEmail } from "./email";
+import { RATE_LIMITS, rateLimit, rateLimitMessage } from "@/lib/rate-limit";
 
 export const INVITE_TTL_DAYS = 14;
 
@@ -100,11 +101,20 @@ export async function sendInviteEmail(opts: {
     subject: `${opts.reminder ? "Recordatorio: " : ""}${opts.inviterName} te ha invitado a ${opts.tenantName} en NotiCRM`,
     link,
     html: emailLayout({
-      title: `Únete a ${tenant} en NotiCRM`,
-      body: `<p style="margin:0">${inviter} te ha invitado a unirte al espacio de trabajo <strong>${tenant}</strong>.</p>`,
+      preheader: `${opts.inviterName} te espera en ${opts.tenantName}. Acepta la invitación para empezar a colaborar.`,
+      title: opts.reminder ? `Tu invitación a ${tenant} sigue pendiente` : `Únete a ${tenant} en NotiCRM`,
+      body:
+        `<p><strong>${inviter}</strong> te ha invitado a unirte al espacio de trabajo <strong>${tenant}</strong> en NotiCRM.</p>` +
+        `<p>Allí tu equipo comparte contactos, oportunidades, tareas y facturas. Acepta la invitación para crear tu acceso (o entrar con tu cuenta) y empezar a colaborar.</p>`,
+      details: [
+        { label: "Espacio de trabajo", value: opts.tenantName },
+        { label: "Invitación de", value: opts.inviterName },
+        { label: "Para", value: opts.email },
+      ],
       ctaLabel: "Aceptar invitación",
       ctaUrl: link,
-      footer: `La invitación caduca en ${INVITE_TTL_DAYS} días. Si no esperabas este correo, puedes ignorarlo.`,
+      footer: `La invitación caduca en ${INVITE_TTL_DAYS} días y solo funciona con ${escapeHtml(opts.email)}. Si no esperabas este correo, puedes ignorarlo sin problema.`,
+      reason: `Recibes este email porque ${opts.inviterName} te ha invitado a NotiCRM.`,
     }),
   });
 }
@@ -138,6 +148,9 @@ export async function createInvite(input: CreateInviteInput): Promise<{ success:
   const existingInvite = await prisma.invite.findFirst({
     where: { tenantId: input.tenant.id, email: { equals: email, mode: "insensitive" } },
   });
+
+  const limited = await rateLimit(RATE_LIMITS.inviteSendTenant, input.tenant.id);
+  if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
 
   const token = newToken();
   const data = {

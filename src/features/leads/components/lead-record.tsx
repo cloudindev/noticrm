@@ -52,7 +52,6 @@ export function LeadRecord(p: Props) {
   const onChange = (field: string, value: unknown) => setValues((v) => ({ ...v, [field]: value }));
   const name = (values.name as string) || p.lead.name;
   const stage = String(values.status);
-  const currency = (values.currency as string) || "EUR";
   const value = (values.value as number | null) ?? null;
   const probability = (values.probability as number | null) ?? null;
 
@@ -174,9 +173,9 @@ export function LeadRecord(p: Props) {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Stat label="Valor" value={formatMoney(value, currency)} />
+        <Stat label="Valor" value={formatMoney(value)} />
         <Stat label="Probabilidad" value={probability !== null ? `${probability}%` : "—"} />
-        <Stat label="Valor ponderado" value={value !== null && probability !== null ? formatMoney((value * probability) / 100, currency) : "—"} />
+        <Stat label="Valor ponderado" value={value !== null && probability !== null ? formatMoney((value * probability) / 100) : "—"} />
         <Stat
           label="Cierre previsto"
           value={values.dueDate ? formatDay(String(values.dueDate)) : "Sin fecha"}
@@ -280,7 +279,7 @@ export function LeadRecord(p: Props) {
         subtitle={
           <span className="flex items-center flex-wrap gap-x-3 gap-y-1">
             <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{stageLabel(stage)}</span>
-            <span>{formatMoney(value, currency)}</span>
+            <span>{formatMoney(value)}</span>
             {p.company && <span>· {p.company.name}</span>}
           </span>
         }

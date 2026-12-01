@@ -75,7 +75,7 @@ export function TimelineView({ leads, tenantSlug }: { leads: LeadRow[]; tenantSl
                       <span className={`h-1.5 w-1.5 rounded-full ${stageColor(l.status)}`} />
                       {stageLabel(l.status)}
                     </span>
-                    <span className="sm:w-24 shrink-0 text-right text-[13px] font-medium">{formatMoney(l.value, l.currency)}</span>
+                    <span className="sm:w-24 shrink-0 text-right text-[13px] font-medium">{formatMoney(l.value)}</span>
                   </Link>
                 ))}
               </div>

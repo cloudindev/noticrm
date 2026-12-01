@@ -114,7 +114,7 @@ export function LeadsClient({ rows: initial, tenantSlug, permissions, companies,
       align: "right",
       filter: "none",
       value: (r) => r.value,
-      render: (r) => formatMoney(r.value, r.currency),
+      render: (r) => formatMoney(r.value),
     },
     {
       key: "company",
@@ -241,6 +241,7 @@ export function LeadsClient({ rows: initial, tenantSlug, permissions, companies,
         tenantSlug={tenantSlug}
         companies={companies}
         people={people}
+        canCreate={permissions.canCreate}
       />
     </>
   );

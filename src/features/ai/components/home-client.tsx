@@ -18,6 +18,8 @@ import { Markdown } from "./markdown";
 type Msg = { role: "user" | "assistant"; content: string };
 
 interface Props {
+  /** Optional block under the greeting (e.g. the onboarding checklist). */
+  gettingStarted?: React.ReactNode;
   tenantSlug: string;
   firstName: string;
   aiReady: boolean;
@@ -122,6 +124,8 @@ export function HomeClient(p: Props) {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Esto es lo que está pasando en tu CRM.</p>
         </header>
+
+        {p.gettingStarted}
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <Kpi

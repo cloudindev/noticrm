@@ -6,6 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { getActivities, getTasks, resolveRecordNames } from "@/lib/queries";
 import { OPEN_STAGES } from "@/features/leads/constants";
 import { HomeClient } from "@/features/ai/components/home-client";
+import { GettingStarted } from "@/features/onboarding/components/getting-started";
 
 export default async function HomePage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
@@ -86,6 +87,7 @@ export default async function HomePage({ params }: { params: Promise<{ tenantSlu
   return (
     <HomeClient
       tenantSlug={tenantSlug}
+      gettingStarted={<GettingStarted tenantSlug={tenantSlug} />}
       firstName={(ctx.userName ?? "").split(" ")[0] || "de nuevo"}
       aiReady={t.aiEnabled && Boolean(providerKey)}
       aiProvider={provider}

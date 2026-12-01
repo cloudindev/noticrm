@@ -83,7 +83,7 @@ export function PersonRecord(p: Props) {
           title: l.name,
           right: (
             <div className="flex items-center gap-3 text-xs">
-              <span className="text-muted-foreground">{formatMoney(l.value, l.currency)}</span>
+              <span className="text-muted-foreground">{formatMoney(l.value)}</span>
               <span className="inline-flex items-center gap-1.5 rounded-md border border-border/60 px-1.5 py-0.5">
                 <span className={`h-1.5 w-1.5 rounded-full ${stageColor(l.status)}`} />
                 {stageLabel(l.status)}
@@ -206,6 +206,7 @@ export function PersonRecord(p: Props) {
         people={[{ id: p.person.id, name: String(values.name ?? ""), lastName: (values.lastName as string) ?? null, companyId: p.company?.id ?? null }]}
         defaultCompanyId={p.company?.id}
         defaultPersonId={p.person.id}
+        canCreate={p.permissions.canCreate}
       />
       <EmailComposer
         open={emailOpen}

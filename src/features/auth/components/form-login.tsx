@@ -26,6 +26,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   credentials: "Email o contraseña incorrectos.",
   SessionRequired: "Inicia sesión para continuar.",
   Configuration: "Error de configuración del servidor. Inténtalo más tarde.",
+  rate_limited: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
 };
 
 function friendlyError(code: string | null | undefined) {

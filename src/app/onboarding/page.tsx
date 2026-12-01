@@ -5,7 +5,7 @@ import { OnboardingWizard } from "@/features/onboarding/components/onboarding-wi
 import { isInviteExpired } from "@/features/auth/server/invites";
 
 export const metadata = {
-  title: "Onboarding - NotiCRM",
+  title: "Configura tu espacio - NotiCRM",
 };
 
 export default async function OnboardingPage({
@@ -22,6 +22,7 @@ export default async function OnboardingPage({
     select: {
       name: true,
       email: true,
+      image: true,
       memberships: {
         select: { tenant: { select: { slug: true, name: true } } },
         orderBy: { createdAt: "asc" },
@@ -54,6 +55,9 @@ export default async function OnboardingPage({
     <OnboardingWizard
       initialStep={firstWorkspace ? 2 : 1}
       initialName={user.name ?? ""}
+      initialAvatarUrl={user.image}
+      email={user.email}
+      year={new Date().getFullYear()}
       cancelHref={firstWorkspace ? `/${firstWorkspace.slug}/home` : null}
       pendingInvites={pendingInvites}
     />

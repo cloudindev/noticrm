@@ -14,9 +14,11 @@ import {
 import { createLead } from "../actions";
 import { LEAD_SOURCES, LEAD_STAGES } from "../constants";
 import { toast } from "sonner";
-import { Target, Loader2, Building, User, Check, ChevronsUpDown, Calendar as CalendarIcon, DollarSign } from "lucide-react";
+import { Target, Loader2, Building, User, Calendar as CalendarIcon, Euro } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { createCompany } from "@/features/companies/actions";
+import { createPerson } from "@/features/people/actions";
+import { CreatableCombobox, type ComboCreateInput, type ComboOption } from "./creatable-combobox";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -30,14 +32,27 @@ interface LeadCreatorModalProps {
   people: { id: string; name: string; lastName: string | null; companyId: string | null }[];
   defaultCompanyId?: string;
   defaultPersonId?: string;
+  /** Lets the pickers create a company / contact inline (member has the "create" permission). */
+  canCreate?: boolean;
 }
 
-export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, people, defaultCompanyId, defaultPersonId }: LeadCreatorModalProps) {
+type CompanyOpt = LeadCreatorModalProps["companies"][number];
+type PersonOpt = LeadCreatorModalProps["people"][number];
+
+const fullName = (p: { name: string; lastName: string | null }) => [p.name, p.lastName].filter(Boolean).join(" ");
+
+/** Props first, then records created inline that the (refreshed) props don't include yet. */
+function mergeById<T extends { id: string }>(base: T[], extra: T[]) {
+  const ids = new Set(base.map((x) => x.id));
+  return [...base, ...extra.filter((x) => !ids.has(x.id))];
+}
+
+export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, people, defaultCompanyId, defaultPersonId, canCreate = false }: LeadCreatorModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(defaultCompanyId ?? null);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(defaultPersonId ?? null);
-  const [companyComboboxOpen, setCompanyComboboxOpen] = useState(false);
-  const [personComboboxOpen, setPersonComboboxOpen] = useState(false);
+  const [createdCompanies, setCreatedCompanies] = useState<CompanyOpt[]>([]);
+  const [createdPeople, setCreatedPeople] = useState<PersonOpt[]>([]);
   const [date, setDate] = useState<Date | undefined>();
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
 
@@ -60,10 +75,59 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
     }
   }
 
-  // Filter people based on selected company if applicable
-  const availablePeople = selectedCompanyId 
-    ? people.filter(p => !p.companyId || p.companyId === selectedCompanyId)
-    : people;
+  const allCompanies = mergeById(companies, createdCompanies);
+  const allPeople = mergeById(people, createdPeople);
+
+  // With a company selected, its contacts come first; everyone else stays reachable below.
+  const selectedCompany = allCompanies.find((c) => c.id === selectedCompanyId);
+  const selectedPerson = allPeople.find((p) => p.id === selectedPersonId);
+  const personOptions: ComboOption[] = selectedCompany
+    ? [
+        ...allPeople.filter((p) => p.companyId === selectedCompany.id).map((p) => ({ id: p.id, label: fullName(p), group: `Contactos de ${selectedCompany.name}` })),
+        ...allPeople.filter((p) => p.companyId !== selectedCompany.id).map((p) => ({ id: p.id, label: fullName(p), group: "Otros contactos" })),
+      ]
+    : allPeople.map((p) => ({ id: p.id, label: fullName(p) }));
+
+  function selectPerson(id: string | null) {
+    setSelectedPersonId(id);
+    // Picking a contact first fills in their company.
+    const person = allPeople.find((p) => p.id === id);
+    if (person?.companyId && !selectedCompanyId && allCompanies.some((c) => c.id === person.companyId)) {
+      setSelectedCompanyId(person.companyId);
+    }
+  }
+
+  async function handleCreateCompany({ name }: ComboCreateInput) {
+    const fd = new FormData();
+    fd.append("name", name.trim());
+    const res = await createCompany(tenantSlug, fd);
+    if ("error" in res) {
+      toast.error(res.error);
+      return false;
+    }
+    setCreatedCompanies((list) => [...list, { id: res.companyId, name: name.trim(), logoUrl: null }]);
+    setSelectedCompanyId(res.companyId);
+    toast.success(`Empresa «${name.trim()}» creada`);
+    return true;
+  }
+
+  async function handleCreatePerson({ name, lastName, email }: ComboCreateInput) {
+    const fd = new FormData();
+    fd.append("name", name.trim());
+    if (lastName?.trim()) fd.append("lastName", lastName.trim());
+    if (email?.trim()) fd.append("email", email.trim());
+    if (selectedCompanyId) fd.append("companyId", selectedCompanyId);
+    const res = await createPerson(tenantSlug, fd);
+    if ("error" in res) {
+      toast.error(res.error);
+      return false;
+    }
+    const person = { id: res.personId, name: name.trim(), lastName: lastName?.trim() || null, companyId: selectedCompanyId };
+    setCreatedPeople((list) => [...list, person]);
+    setSelectedPersonId(res.personId);
+    toast.success(`Contacto «${fullName(person)}» creado`);
+    return true;
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -85,9 +149,6 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
 
     setIsSubmitting(false);
   }
-
-  const selectedCompany = companies.find((c) => c.id === selectedCompanyId);
-  const selectedPerson = people.find((p) => p.id === selectedPersonId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -130,12 +191,16 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
               <div className="space-y-1.5">
                 <Label>Empresa Cliente</Label>
-                <Popover open={companyComboboxOpen} onOpenChange={setCompanyComboboxOpen}>
-                  <PopoverTrigger 
-                    className={cn(buttonVariants({ variant: "outline" }), "w-full justify-between hover:bg-muted/50")}
-                  >
-                    {selectedCompany ? (
-                      <div className="flex items-center gap-2">
+                <CreatableCombobox
+                  kind="company"
+                  options={allCompanies.map((c) => ({ id: c.id, label: c.name }))}
+                  selectedId={selectedCompanyId}
+                  onSelect={setSelectedCompanyId}
+                  canCreate={canCreate}
+                  onCreate={handleCreateCompany}
+                  selectedContent={
+                    selectedCompany && (
+                      <div className="flex items-center gap-2 min-w-0">
                         <div className="w-5 h-5 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border/40 shadow-sm">
                           {selectedCompany.logoUrl ? (
                             // Arbitrary stored logo URL (uploaded or external favicon); next/image would need remotePatterns for every host.
@@ -147,86 +212,38 @@ export function LeadCreatorModal({ open, onOpenChange, tenantSlug, companies, pe
                         </div>
                         <span className="truncate">{selectedCompany.name}</span>
                       </div>
-                    ) : (
-                      <span className="text-muted-foreground font-normal">No especificado</span>
-                    )}
-                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                  </PopoverTrigger>
-                  <PopoverContent className="w-(--anchor-width) p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder="Buscar empresa..." />
-                      <CommandList>
-                        <CommandEmpty>No se encontraron empresas.</CommandEmpty>
-                        <CommandGroup>
-                          {companies.map((company) => (
-                            <CommandItem
-                              key={company.id}
-                              value={company.name}
-                              onSelect={() => {
-                                setSelectedCompanyId(company.id === selectedCompanyId ? null : company.id);
-                                setCompanyComboboxOpen(false);
-                              }}
-                            >
-                              <Check className={cn("mr-2 h-4 w-4", selectedCompanyId === company.id ? "opacity-100" : "opacity-0")} />
-                              <span className="truncate">{company.name}</span>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
+                    )
+                  }
+                />
               </div>
 
               <div className="space-y-1.5">
                 <Label>Contacto Principal</Label>
-                <Popover open={personComboboxOpen} onOpenChange={setPersonComboboxOpen}>
-                  <PopoverTrigger 
-                    className={cn(buttonVariants({ variant: "outline" }), "w-full justify-between hover:bg-muted/50")}
-                  >
-                    {selectedPerson ? (
-                      <div className="flex items-center gap-2">
-                        <User size={14} className="text-muted-foreground" />
-                        <span className="truncate">{selectedPerson.name} {selectedPerson.lastName}</span>
+                <CreatableCombobox
+                  kind="person"
+                  options={personOptions}
+                  selectedId={selectedPersonId}
+                  onSelect={selectPerson}
+                  canCreate={canCreate}
+                  onCreate={handleCreatePerson}
+                  selectedContent={
+                    selectedPerson && (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <User size={14} className="text-muted-foreground shrink-0" />
+                        <span className="truncate">{fullName(selectedPerson)}</span>
                       </div>
-                    ) : (
-                      <span className="text-muted-foreground font-normal">No especificado</span>
-                    )}
-                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                  </PopoverTrigger>
-                  <PopoverContent className="w-(--anchor-width) p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder="Buscar persona..." />
-                      <CommandList>
-                        <CommandEmpty>No se encontraron contactos.</CommandEmpty>
-                        <CommandGroup>
-                          {availablePeople.map((person) => (
-                            <CommandItem
-                              key={person.id}
-                              value={`${person.name} ${person.lastName}`}
-                              onSelect={() => {
-                                setSelectedPersonId(person.id === selectedPersonId ? null : person.id);
-                                setPersonComboboxOpen(false);
-                              }}
-                            >
-                              <Check className={cn("mr-2 h-4 w-4", selectedPersonId === person.id ? "opacity-100" : "opacity-0")} />
-                              <span className="truncate">{person.name} {person.lastName}</span>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
+                    )
+                  }
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
               <div className="space-y-1.5">
-                <Label htmlFor="value">Presupuesto / Valor (<span className="text-xs">€</span>)</Label>
+                <Label htmlFor="value">Presupuesto / Valor (€)</Label>
                 <div className="relative">
-                  <DollarSign className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input id="value" name="value" type="number" step="0.01" placeholder="5000" className="pl-9" />
+                  <Euro className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input id="value" name="value" type="number" min="0" step="0.01" placeholder="5000" className="pl-9" />
                 </div>
               </div>
 

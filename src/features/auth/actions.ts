@@ -3,10 +3,11 @@
 import crypto from "crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getAppUrl, safeCallbackPath } from "./server/app-url";
-import { emailLayout, sendEmail } from "./server/email";
+import { emailLayout, escapeHtml, sendEmail } from "./server/email";
 import { getHomePathForUser } from "./server/home-path";
 import { findValidResetToken } from "./server/password-reset";
 import {
@@ -15,6 +16,7 @@ import {
   isInviteExpired,
   normalizeEmail,
 } from "./server/invites";
+import { RATE_LIMITS, clientIp, rateLimit, rateLimitAll, rateLimitMessage } from "@/lib/rate-limit";
 
 const MIN_PASSWORD = 8;
 
@@ -39,6 +41,9 @@ export async function registerAction(
   formData: FormData
 ): Promise<{ success: true; email: string; redirectTo: string } | (Fail & { code?: "EMAIL_TAKEN" })> {
   try {
+    const limited = await rateLimit(RATE_LIMITS.register, await clientIp());
+    if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
+
     const parsed = registerSchema.safeParse(Object.fromEntries(formData.entries()));
     if (!parsed.success) {
       return { error: "Revisa los datos: nombre, email válido y contraseña de al menos 8 caracteres." };
@@ -107,6 +112,8 @@ export async function acceptInviteAction(token: string): Promise<{ success: true
   try {
     const session = await auth();
     if (!session?.user?.id) return { error: "Inicia sesión para aceptar la invitación." };
+    const limited = await rateLimit(RATE_LIMITS.inviteAccept, session.user.id);
+    if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
 
     // Use the DB email, not the (possibly stale) JWT one.
     const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, email: true } });
@@ -139,6 +146,13 @@ export async function requestPasswordResetAction(
   if (!parsed.success) return { error: "Introduce un email válido." };
   const email = normalizeEmail(parsed.data);
 
+  // Over the limit → same generic answer, nothing sent (never reveals whether the account exists).
+  const limited = await rateLimitAll([
+    [RATE_LIMITS.resetRequestIp, await clientIp()],
+    [RATE_LIMITS.resetRequestEmail, email],
+  ]);
+  if (!limited.ok) return { success: true as const, message: GENERIC_RESET_MESSAGE };
+
   try {
     const user = await prisma.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
@@ -165,18 +179,25 @@ export async function requestPasswordResetAction(
     ]);
 
     const link = `${await getAppUrl()}/reset-password?token=${token}`;
-    await sendEmail({
+    const resetEmail = {
       to: user.email,
       subject: "Restablece tu contraseña de NotiCRM",
       link,
       html: emailLayout({
-        title: "Restablecer contraseña",
-        body: `<p style="margin:0">Hemos recibido una solicitud para restablecer la contraseña de tu cuenta de NotiCRM.</p>`,
+        preheader: "Usa este enlace para elegir una nueva contraseña. Caduca en 1 hora.",
+        title: "Restablece tu contraseña",
+        body:
+          `<p>Hemos recibido una solicitud para restablecer la contraseña de la cuenta de NotiCRM asociada a <strong>${escapeHtml(user.email)}</strong>.</p>` +
+          `<p>Pulsa el botón para elegir una nueva. Por seguridad, el enlace caduca en 1 hora y solo se puede usar una vez.</p>`,
         ctaLabel: "Elegir nueva contraseña",
         ctaUrl: link,
-        footer: "El enlace caduca en 1 hora. Si no has sido tú, ignora este correo: tu contraseña no cambiará.",
+        footer:
+          "Si no has solicitado este cambio, ignora este email: tu contraseña seguirá siendo la misma. Nunca te pediremos tu contraseña por email.",
+        reason: "Recibes este email porque se ha solicitado restablecer la contraseña de tu cuenta de NotiCRM.",
       }),
-    });
+    };
+    // Send after responding so the response time doesn't reveal whether the account exists.
+    after(() => sendEmail(resetEmail).catch((e) => console.error("reset email", e)));
 
     return { success: true as const, message: GENERIC_RESET_MESSAGE };
   } catch (err) {
@@ -200,6 +221,8 @@ export async function resetPasswordAction(input: {
 }): Promise<{ success: true } | Fail> {
   const parsed = resetSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  const limited = await rateLimit(RATE_LIMITS.resetSubmitIp, await clientIp());
+  if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
 
   try {
     const valid = await findValidResetToken(parsed.data.token);
