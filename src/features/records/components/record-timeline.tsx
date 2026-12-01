@@ -6,15 +6,15 @@ import { entityPath, isEntityTypeClient } from "@/lib/crm-client";
 import { TimeAgo } from "./client-only";
 
 const ICONS: Record<string, { icon: React.ReactNode; cls: string }> = {
-  CREATED: { icon: <CirclePlus size={13} />, cls: "bg-blue-100 text-blue-600" },
-  UPDATED: { icon: <Pencil size={12} />, cls: "bg-zinc-100 text-zinc-600" },
-  STAGE_CHANGED: { icon: <ArrowRightLeft size={12} />, cls: "bg-purple-100 text-purple-600" },
-  NOTE_ADDED: { icon: <StickyNote size={12} />, cls: "bg-amber-100 text-amber-700" },
-  TASK_CREATED: { icon: <ListTodo size={12} />, cls: "bg-orange-100 text-orange-600" },
-  TASK_COMPLETED: { icon: <CheckCircle2 size={12} />, cls: "bg-green-100 text-green-600" },
-  EMAIL_LOGGED: { icon: <Mail size={12} />, cls: "bg-sky-100 text-sky-600" },
-  LINKED: { icon: <Link2 size={12} />, cls: "bg-indigo-100 text-indigo-600" },
-  INVOICE: { icon: <Receipt size={12} />, cls: "bg-emerald-100 text-emerald-700" },
+  CREATED: { icon: <CirclePlus size={13} />, cls: "bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400" },
+  UPDATED: { icon: <Pencil size={12} />, cls: "bg-zinc-100 dark:bg-zinc-500/15 text-zinc-600 dark:text-zinc-400" },
+  STAGE_CHANGED: { icon: <ArrowRightLeft size={12} />, cls: "bg-purple-100 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400" },
+  NOTE_ADDED: { icon: <StickyNote size={12} />, cls: "bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  TASK_CREATED: { icon: <ListTodo size={12} />, cls: "bg-orange-100 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400" },
+  TASK_COMPLETED: { icon: <CheckCircle2 size={12} />, cls: "bg-green-100 dark:bg-green-500/15 text-green-600 dark:text-green-400" },
+  EMAIL_LOGGED: { icon: <Mail size={12} />, cls: "bg-sky-100 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400" },
+  LINKED: { icon: <Link2 size={12} />, cls: "bg-indigo-100 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400" },
+  INVOICE: { icon: <Receipt size={12} />, cls: "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
 };
 
 export function RecordTimeline({

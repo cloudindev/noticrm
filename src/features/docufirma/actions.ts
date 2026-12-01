@@ -173,7 +173,7 @@ export async function getDocuFirmaPacks(tenantSlug: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Payments (DocuFirma's Stripe: NotiCRM only generates the links)
+// Payments (DocuFirma's Stripe: NotiCRM creates the sessions through the partner API)
 // ---------------------------------------------------------------------------
 
 const CheckoutSchema = z.discriminatedUnion("type", [
@@ -192,12 +192,22 @@ export async function startDocuFirmaCheckout(tenantSlug: string, input: z.input<
       const q = await prisma.invoice.findFirst({ where: { id: opts.quoteId, tenantId: ctx.tenant.id }, select: { id: true } });
       if (q) back = `/${tenantSlug}/billing/${q.id}`;
     }
-    const { url } = await getDocuFirma().partner.createCheckout(row.docufirmaAccountId, {
+    // Embedded Checkout (shown in a NotiCRM modal) when DocuFirma supports it; servers that don't
+    // ignore ui_mode/return_url and keep answering { url } for the hosted page (success_url/cancel_url).
+    // return_url is only used when a payment method needs a full-page redirect (3DS, bank apps): it lands
+    // back on the same page, whose ?checkout=success handling refreshes the account. Stripe fills in
+    // {CHECKOUT_SESSION_ID}.
+    const checkout = await getDocuFirma().partner.createCheckout(row.docufirmaAccountId, {
       ...parsed.data,
+      ui_mode: "embedded",
+      return_url: returnUrl(`${back}?checkout=success&session_id={CHECKOUT_SESSION_ID}`),
       success_url: returnUrl(`${back}?checkout=success`),
       cancel_url: returnUrl(`${back}?checkout=cancel`),
     });
-    return { success: true as const, url: httpsUrl(url) };
+    if (checkout.mode === "embedded") {
+      return { success: true as const, mode: "embedded" as const, clientSecret: checkout.clientSecret, publishableKey: checkout.publishableKey };
+    }
+    return { success: true as const, mode: "redirect" as const, url: httpsUrl(checkout.url) };
   } catch (err) {
     return fail(err, "No se pudo iniciar el pago");
   }

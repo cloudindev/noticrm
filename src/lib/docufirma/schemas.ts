@@ -79,6 +79,23 @@ export const PackListSchema = z
 
 export const UrlResponseSchema = z.object({ url: z.string().url() });
 
+/** Stripe publishable key of DocuFirma's account (the only Stripe credential that may reach the browser). */
+export const PUBLISHABLE_KEY_RE = /^pk_(live|test)_[A-Za-z0-9]+$/;
+
+/**
+ * POST /accounts/{id}/checkout. With `ui_mode: "embedded"` DocuFirma answers
+ * `{ client_secret, publishable_key, session_id }` (Stripe Embedded Checkout shown inside NotiCRM);
+ * a server that doesn't support it yet answers `{ url }` (hosted Checkout, redirect).
+ * The embedded shape wins when both are present; an invalid publishable key falls back to `url`.
+ */
+export const CheckoutResponseSchema = z.union([
+  z
+    .object({ client_secret: z.string().min(1).max(500), publishable_key: z.string().regex(PUBLISHABLE_KEY_RE), session_id: z.string().min(1).max(500) })
+    .transform((v) => ({ mode: "embedded" as const, clientSecret: v.client_secret, publishableKey: v.publishable_key, sessionId: v.session_id })),
+  UrlResponseSchema.transform((v) => ({ mode: "redirect" as const, url: v.url })),
+]);
+export type DocuFirmaCheckout = z.infer<typeof CheckoutResponseSchema>;
+
 export const WebhookConfigSchema = z.object({
   url: str,
   secret: str,

@@ -262,16 +262,16 @@ export function InlineTaskCreator({ tenantSlug, members, currentUserId, defaultR
               <div className="flex bg-background rounded-md overflow-hidden">
                 <div className="w-[140px] border-r border-border/40 bg-[#fbfbfb] dark:bg-muted/10 p-2 flex flex-col gap-0.5">
                   <div className="text-[10px] font-semibold text-muted-foreground uppercase px-2 py-1.5 mb-1 flex items-center gap-1.5 tracking-wider"><Clock size={11} strokeWidth={2.5}/> Sugerencias</div>
-                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white" onClick={() => setDate(new Date())}>
+                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white dark:hover:bg-white/10" onClick={() => setDate(new Date())}>
                     <Sun size={13} className="text-[#2f6bff]" /> Hoy
                   </Button>
-                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white" onClick={() => setDate(addDays(new Date(), 1))}>
+                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white dark:hover:bg-white/10" onClick={() => setDate(addDays(new Date(), 1))}>
                     <Coffee size={13} className="text-[#ff9800]" /> Mañana
                   </Button>
-                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white" onClick={() => setDate(nextFriday(new Date()))}>
+                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white dark:hover:bg-white/10" onClick={() => setDate(nextFriday(new Date()))}>
                     <Clock size={13} className="text-muted-foreground" /> Este viernes
                   </Button>
-                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white" onClick={() => setDate(nextMonday(new Date()))}>
+                  <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white dark:hover:bg-white/10" onClick={() => setDate(nextMonday(new Date()))}>
                     <CalendarDays size={13} className="text-muted-foreground" /> Próxima semana
                   </Button>
                   
@@ -394,7 +394,7 @@ export function InlineTaskCreator({ tenantSlug, members, currentUserId, defaultR
           </label>
           
           <div className="flex items-center gap-1.5">
-            <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-foreground bg-white border-border/60 hover:bg-muted/30 px-3 text-xs gap-1.5 shadow-xs font-medium rounded-md">
+            <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-foreground bg-white dark:bg-transparent border-border/60 hover:bg-muted/30 px-3 text-xs gap-1.5 shadow-xs font-medium rounded-md">
               Cancelar
               <kbd className="hidden sm:inline-flex h-4 items-center gap-1 rounded bg-muted/60 px-1 font-mono text-[9px] font-medium text-muted-foreground uppercase">
                 ESC

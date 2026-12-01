@@ -113,7 +113,7 @@ export function LeadRecord(p: Props) {
                 </Button>
               )}
               {stage !== "LOST" && (
-                <Button size="sm" variant="outline" className="gap-1.5 text-red-600 hover:text-red-700" onClick={markLost}>
+                <Button size="sm" variant="outline" className="gap-1.5 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-400" onClick={markLost}>
                   <XCircle size={14} /> Perdida
                 </Button>
               )}
@@ -161,7 +161,7 @@ export function LeadRecord(p: Props) {
           <div
             className={cn(
               "mt-5 rounded-lg px-3 py-2 text-sm flex items-center gap-2",
-              stage === "WON" ? "bg-green-50 text-green-700" : "bg-zinc-100 text-zinc-700"
+              stage === "WON" ? "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-400" : "bg-zinc-100 dark:bg-zinc-500/15 text-zinc-700 dark:text-zinc-400"
             )}
           >
             {stage === "WON" ? <Trophy size={15} /> : <XCircle size={15} />}
@@ -231,7 +231,7 @@ export function LeadRecord(p: Props) {
                     c.primary ? "border-[#2f6bff]/40" : "border-border/60"
                   )}
                 >
-                  <div className="h-8 w-8 rounded-full bg-emerald-500/15 text-emerald-700 text-xs font-semibold flex items-center justify-center">
+                  <div className="h-8 w-8 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-semibold flex items-center justify-center">
                     {initialsOf(c.name)}
                   </div>
                   <div className="min-w-0 flex-1">

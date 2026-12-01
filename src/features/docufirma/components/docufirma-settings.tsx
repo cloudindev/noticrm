@@ -292,9 +292,10 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
 function AccountPanel(p: Props & { account: AccountView }) {
   const a = p.account;
   const router = useRouter();
-  const { busy: checkoutBusy, go } = useCheckout(p.tenantSlug);
   const [busy, setBusy] = useState<string | null>(null);
   const [buy, setBuy] = useState<"signatures" | "sms" | null>(null);
+  // Embedded payment replaces the pack picker instead of stacking a second modal on top.
+  const { busy: checkoutBusy, go, dialog: checkoutDialog } = useCheckout(p.tenantSlug, undefined, { onEmbeddedOpen: () => setBuy(null) });
 
   const refresh = async () => {
     setBusy("refresh");
@@ -389,9 +390,10 @@ function AccountPanel(p: Props & { account: AccountView }) {
             </DialogTitle>
             <DialogDescription className="text-[12px]">{DF.billingNote}</DialogDescription>
           </DialogHeader>
-          {buy && <PackList packs={p.packs} kind={buy} busy={checkoutBusy} onBuy={(pack) => go({ type: "pack", pack })} />}
+          {buy && <PackList packs={p.packs} kind={buy} busy={checkoutBusy} onBuy={(pack) => go({ type: "pack", pack }, buy === "sms" ? DF.buySms : DF.buySignatures)} />}
         </DialogContent>
       </Dialog>
+      {checkoutDialog}
     </>
   );
 }

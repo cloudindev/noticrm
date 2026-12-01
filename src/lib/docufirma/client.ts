@@ -6,6 +6,7 @@ import { DocuFirmaError, errorFromResponse } from "./errors";
 import {
   AccountListSchema,
   AccountSchema,
+  CheckoutResponseSchema,
   EnvelopeSchema,
   EventsSchema,
   FilesSchema,
@@ -138,11 +139,21 @@ export function createDocuFirmaClient(cfg: ClientConfig) {
     async deleteAccount(id: string) {
       await request("partner", "DELETE", `/accounts/${enc(id)}`, null);
     },
+    /**
+     * Stripe Checkout in DocuFirma's account. Send `ui_mode: "embedded"` + `return_url` to get
+     * `{ mode: "embedded", clientSecret, publishableKey, sessionId }`; servers without embedded support
+     * ignore those fields and still use success_url/cancel_url → `{ mode: "redirect", url }`.
+     */
     async createCheckout(
       id: string,
-      body: ({ type: "subscription" } | { type: "pack"; pack: string }) & { success_url: string; cancel_url: string }
+      body: ({ type: "subscription" } | { type: "pack"; pack: string }) & {
+        success_url: string;
+        cancel_url: string;
+        ui_mode?: "embedded";
+        return_url?: string;
+      }
     ) {
-      return (await request("partner", "POST", `/accounts/${enc(id)}/checkout`, UrlResponseSchema, { body })).data;
+      return (await request("partner", "POST", `/accounts/${enc(id)}/checkout`, CheckoutResponseSchema, { body })).data;
     },
     async createBillingPortal(id: string, body: { return_url: string }) {
       return (await request("partner", "POST", `/accounts/${enc(id)}/billing-portal`, UrlResponseSchema, { body })).data;

@@ -116,7 +116,7 @@ const MODULES: Mod[] = [
     title: "Leads Meta",
     description: "Sincroniza prospectos de Facebook e Instagram directamente en las campañas de tu CRM.",
     category: "Prospectos",
-    icon: <Megaphone size={24} className="text-blue-600" />,
+    icon: <Megaphone size={24} className="text-blue-600 dark:text-blue-400" />,
   },
   {
     id: "forms",
@@ -225,7 +225,7 @@ export function MarketplaceClient({
                 <div className="flex items-start justify-between p-6 pb-4">
                   <div className="flex items-center justify-center rounded-lg border border-border/50 bg-background p-2.5 shadow-sm">{mod.icon}</div>
                   {isInstalled ? (
-                    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-xs text-emerald-700">
+                    <Badge variant="outline" className="border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-xs text-emerald-700 dark:text-emerald-400">
                       <Check size={12} className="mr-0.5" /> Instalado
                     </Badge>
                   ) : mod.id === "esign" && !esign.configured ? (
@@ -282,7 +282,7 @@ export function MarketplaceClient({
                   ) : isInstalled ? (
                     <div className="flex items-center gap-2">
                       {isAdmin && (
-                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-red-600" disabled={busy === mod.id} onClick={() => toggle(mod)}>
+                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-red-600 dark:hover:text-red-400" disabled={busy === mod.id} onClick={() => toggle(mod)}>
                           Desinstalar
                         </Button>
                       )}

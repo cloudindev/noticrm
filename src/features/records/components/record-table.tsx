@@ -302,7 +302,7 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
               <button
                 type="button"
                 onClick={() => setFilters((fs) => fs.filter((x) => x.id !== f.id))}
-                className="h-full px-1.5 border-l border-border/40 text-muted-foreground hover:text-red-600 hover:bg-red-50"
+                className="h-full px-1.5 border-l border-border/40 text-muted-foreground hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15"
               >
                 <X size={13} />
               </button>
@@ -315,7 +315,7 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
             <>
               <span className="text-xs text-muted-foreground">{selected.size} seleccionados</span>
               {p.canDelete && (
-                <Button variant="outline" size="sm" className="gap-1.5 text-red-600" disabled={deleting} onClick={bulkDelete}>
+                <Button variant="outline" size="sm" className="gap-1.5 text-red-600 dark:text-red-400" disabled={deleting} onClick={bulkDelete}>
                   <Trash2 size={13} /> Eliminar
                 </Button>
               )}

@@ -15,20 +15,27 @@ const isPreview = process.env.VERCEL_ENV === "preview";
  *
  * img-src allows any https: company logos are arbitrary URLs (Google favicons, icon.horse,
  * the S3 public endpoint, user-entered logo/cover URLs).
- * Stripe Checkout/Portal and DocuFirma are top-level navigations (window.location), which CSP
- * does not restrict.
+ * Stripe Embedded Checkout (NotiCRM's subscription and DocuFirma's plan/packs, shown in a modal)
+ * needs Stripe.js and its iframes: js.stripe.com / *.js.stripe.com (script + frames),
+ * checkout.stripe.com (embedded checkout frame + API), hooks.stripe.com (3DS / redirect-based
+ * methods) and api.stripe.com + merchant-ui-api.stripe.com (Stripe.js XHR), per
+ * https://docs.stripe.com/security/guide#content-security-policy. Stripe's hosted pages, the
+ * customer portal and DocuFirma remain top-level navigations, which CSP does not restrict.
  */
+const stripeScript = "https://js.stripe.com https://*.js.stripe.com";
+const stripeFrames = "https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com https://hooks.stripe.com";
+const stripeConnect = "https://api.stripe.com https://checkout.stripe.com https://merchant-ui-api.stripe.com";
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${isPreview ? " https://vercel.live" : ""}`,
+  `script-src 'self' 'unsafe-inline' ${stripeScript}${isDev ? " 'unsafe-eval'" : ""}${isPreview ? " https://vercel.live" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://autocomplete.clearbit.com${isDev ? " ws: wss:" : ""}${isPreview ? " https://vercel.live wss://ws-us3.pusher.com" : ""}`,
+  `connect-src 'self' https://autocomplete.clearbit.com ${stripeConnect}${isDev ? " ws: wss:" : ""}${isPreview ? " https://vercel.live wss://ws-us3.pusher.com" : ""}`,
   "media-src 'self' data: blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
-  `frame-src 'self'${isPreview ? " https://vercel.live" : ""}`,
+  `frame-src 'self' ${stripeFrames}${isPreview ? " https://vercel.live" : ""}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -42,7 +49,8 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), browsing-topics=()",
+    value:
+      'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com" "https://checkout.stripe.com"), usb=(), serial=(), bluetooth=(), hid=(), browsing-topics=()',
   },
   // Popups we open (print view, DocuFirma signing page) keep working; cross-origin openers can't reach us.
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },

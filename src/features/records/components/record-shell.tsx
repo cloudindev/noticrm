@@ -80,7 +80,7 @@ export function RecordShell(props: Props) {
               disabled={deleting}
               title="Eliminar"
               aria-label="Eliminar registro"
-              className="shrink-0 text-red-500 hover:text-red-600 hover:bg-red-50"
+              className="shrink-0 text-red-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15"
             >
               <Trash2 size={14} />
             </Button>

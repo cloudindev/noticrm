@@ -63,6 +63,8 @@ export const DF = {
   checkoutSuccess: "Pago completado. Actualizando tu cuenta de DocuFirma…",
   checkoutSuccessDone: "Pago completado. Tu cuenta de DocuFirma está actualizada.",
   checkoutCancel: "Has cancelado el pago. No se ha realizado ningún cargo.",
+  payTitle: "Completar el pago",
+  embeddedNote: "Pago seguro con Stripe, cobrado por DocuFirma. NotiCRM no ve ni guarda los datos de tu tarjeta.",
   welcome: "Incluye 5 firmas de bienvenida",
 
   // Send dialog

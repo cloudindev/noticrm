@@ -11,6 +11,12 @@ const NOT_CONFIGURED = "Los pagos no están configurados en este entorno.";
 /** Stripe rejects a subscription trial_end less than 48 hours in the future. */
 const MIN_TRIAL_END_MS = 48 * 60 * 60 * 1000 + 5 * 60 * 1000;
 
+/** Browser-safe key for Stripe.js (Embedded Checkout). Null when missing or malformed → hosted Checkout. */
+function stripePublishableKey() {
+  const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
+  return key && /^pk_(live|test)_[A-Za-z0-9]+$/.test(key) ? key : null;
+}
+
 async function originUrl() {
   const h = await headers();
   const raw = h.get("origin") || h.get("referer") || process.env.NEXT_PUBLIC_APP_URL || "https://noticrm.com";
@@ -65,7 +71,8 @@ export async function createCheckoutSessionAction(tenantSlug: string) {
     const keepTrial = state.status === "trialing" && trialEndMs - Date.now() >= MIN_TRIAL_END_MS;
 
     const domain = await originUrl();
-    const session = await stripe.checkout.sessions.create({
+    const billingPath = `${domain}/${ctx.tenant.slug}/settings/billing`;
+    const params: Stripe.Checkout.SessionCreateParams = {
       customer: customerId,
       customer_update: { name: "auto", address: "auto" },
       mode: "subscription",
@@ -78,11 +85,32 @@ export async function createCheckoutSessionAction(tenantSlug: string) {
       allow_promotion_codes: true,
       tax_id_collection: { enabled: true },
       billing_address_collection: "required",
-      success_url: `${domain}/${ctx.tenant.slug}/settings/billing?success=true`,
-      cancel_url: `${domain}/${ctx.tenant.slug}/settings/billing?canceled=true`,
+    };
+
+    // Embedded Checkout (a modal inside NotiCRM) when the publishable key is configured; otherwise
+    // the hosted Stripe page as before, so nothing breaks while the key is missing.
+    const publishableKey = stripePublishableKey();
+    if (publishableKey) {
+      const session = await stripe.checkout.sessions.create({
+        ...params,
+        // The client pins API 2025-01-27.acacia, where the value is "embedded" (the v22 SDK types only
+        // know the renamed "embedded_page" of newer API versions).
+        ui_mode: "embedded" as unknown as Stripe.Checkout.SessionCreateParams["ui_mode"],
+        // Only redirect-based payment methods (3DS, bank apps) leave the modal; they come back here.
+        redirect_on_completion: "if_required",
+        return_url: `${billingPath}?success=true&session_id={CHECKOUT_SESSION_ID}`,
+      });
+      if (!session.client_secret) return { error: "Stripe no devolvió la sesión de pago" };
+      return { success: true as const, mode: "embedded" as const, clientSecret: session.client_secret, publishableKey };
+    }
+
+    const session = await stripe.checkout.sessions.create({
+      ...params,
+      success_url: `${billingPath}?success=true`,
+      cancel_url: `${billingPath}?canceled=true`,
     });
     if (!session.url) return { error: "Stripe no devolvió una URL de pago" };
-    return { success: true as const, url: session.url };
+    return { success: true as const, mode: "redirect" as const, url: session.url };
   } catch (err) {
     return actionError(err, "No se pudo iniciar el pago");
   }
@@ -103,5 +131,16 @@ export async function createCustomerPortalSessionAction(tenantSlug: string) {
     return { success: true as const, url: portal.url };
   } catch (err) {
     return actionError(err, "No se pudo abrir el portal de cliente");
+  }
+}
+
+/** Polled after an embedded payment until the Stripe webhook has written the subscription. */
+export async function getSubscriptionStatusAction(tenantSlug: string) {
+  try {
+    const ctx = await requireActionContext(tenantSlug, { allowExpired: true });
+    const state = billingState(ctx.tenant);
+    return { success: true as const, active: state.subscribed || Boolean(ctx.tenant.stripeSubscriptionId) };
+  } catch (err) {
+    return actionError(err, "No se pudo comprobar la suscripción");
   }
 }

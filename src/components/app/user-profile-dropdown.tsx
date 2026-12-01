@@ -2,9 +2,27 @@
 
 import React from "react";
 import Link from "next/link";
-import { ChevronsUpDown, CreditCard, LogOut, Settings, User as UserIcon } from "lucide-react";
+import { ChevronsUpDown, CreditCard, LogOut, Monitor, Moon, Settings, Sun, User as UserIcon } from "lucide-react";
+import { useTheme } from "next-themes";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+const THEMES = [
+  { value: "light", label: "Claro", icon: Sun },
+  { value: "dark", label: "Oscuro", icon: Moon },
+  { value: "system", label: "Sistema", icon: Monitor },
+] as const;
 
 interface Props {
   userName: string;
@@ -16,6 +34,8 @@ interface Props {
 
 export function UserProfileDropdown({ userName, userEmail, initials, image, tenantSlug }: Props) {
   const item = "flex cursor-pointer items-center gap-2.5 text-[13px]";
+  const { theme, resolvedTheme, setTheme } = useTheme();
+  const ThemeIcon = resolvedTheme === "dark" ? Moon : Sun;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center gap-2.5 rounded-md p-1.5 hover:bg-muted/70 transition-colors text-left">
@@ -39,8 +59,22 @@ export function UserProfileDropdown({ userName, userEmail, initials, image, tena
         <DropdownMenuItem className={item} render={<Link href={`/${tenantSlug}/settings/billing`} />}>
           <CreditCard size={15} className="text-muted-foreground" /> Suscripción
         </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={item}>
+            <ThemeIcon size={15} className="text-muted-foreground" /> Apariencia
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-40">
+            <DropdownMenuRadioGroup value={theme ?? "light"} onValueChange={(v) => setTheme(String(v))}>
+              {THEMES.map(({ value, label, icon: Icon }) => (
+                <DropdownMenuRadioItem key={value} value={value} className={item}>
+                  <Icon size={15} className="text-muted-foreground" /> {label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className={`${item} text-red-600`} render={<Link href="/signout" />}>
+        <DropdownMenuItem className={`${item} text-red-600 dark:text-red-400`} render={<Link href="/signout" />}>
           <LogOut size={15} /> Cerrar sesión
         </DropdownMenuItem>
       </DropdownMenuContent>

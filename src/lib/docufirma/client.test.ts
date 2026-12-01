@@ -176,4 +176,63 @@ describe("DocuFirma client", () => {
     await client(fn).partner.getAccount("acc/../x");
     expect(calls[0].url).toBe(`${BASE}/api/partner/v1/accounts/acc%2F..%2Fx`);
   });
+
+  describe("createCheckout", () => {
+    const body = {
+      type: "pack" as const,
+      pack: "firmas_10",
+      ui_mode: "embedded" as const,
+      return_url: "https://www.noticrm.com/acme/settings/modules/docufirma?checkout=success&session_id={CHECKOUT_SESSION_ID}",
+      success_url: "https://www.noticrm.com/acme/settings/modules/docufirma?checkout=success",
+      cancel_url: "https://www.noticrm.com/acme/settings/modules/docufirma?checkout=cancel",
+    };
+
+    it("sends ui_mode/return_url alongside success_url/cancel_url (backwards compatible)", async () => {
+      const { fn, calls } = mockFetch([{ status: 200, body: { url: "https://checkout.stripe.com/c/pay/cs_test_1" } }]);
+      await client(fn).partner.createCheckout("acc_1", body);
+      expect(calls[0].url).toBe(`${BASE}/api/partner/v1/accounts/acc_1/checkout`);
+      expect(calls[0].init.method).toBe("POST");
+      expect(JSON.parse(String(calls[0].init.body))).toEqual(body);
+    });
+
+    it("parses the embedded response (client secret + DocuFirma's publishable key)", async () => {
+      const { fn } = mockFetch([{ status: 200, body: { client_secret: "cs_test_1_secret_abc", publishable_key: "pk_test_51Abc", session_id: "cs_test_1" } }]);
+      const res = await client(fn).partner.createCheckout("acc_1", body);
+      expect(res).toEqual({ mode: "embedded", clientSecret: "cs_test_1_secret_abc", publishableKey: "pk_test_51Abc", sessionId: "cs_test_1" });
+    });
+
+    it("prefers the embedded shape when the server also sends a url", async () => {
+      const { fn } = mockFetch([
+        { status: 200, body: { client_secret: "cs_live_1_secret_x", publishable_key: "pk_live_9Z", session_id: "cs_live_1", url: "https://checkout.stripe.com/x" } },
+      ]);
+      const res = await client(fn).partner.createCheckout("acc_1", body);
+      expect(res.mode).toBe("embedded");
+    });
+
+    it("falls back to the hosted page when DocuFirma ignores ui_mode ({ url })", async () => {
+      const { fn } = mockFetch([{ status: 200, body: { url: "https://checkout.stripe.com/c/pay/cs_test_1" } }]);
+      const res = await client(fn).partner.createCheckout("acc_1", body);
+      expect(res).toEqual({ mode: "redirect", url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+    });
+
+    it("rejects a malformed publishable key (secret keys never reach the browser)", async () => {
+      const { fn } = mockFetch([{ status: 200, body: { client_secret: "cs_1_secret", publishable_key: "sk_live_oops", session_id: "cs_1" } }]);
+      const err = await client(fn).partner.createCheckout("acc_1", body).catch((e) => e);
+      expect(err).toBeInstanceOf(DocuFirmaError);
+      expect(err.code).toBe("invalid_response");
+    });
+
+    it("uses the url when the embedded fields are invalid but a url is present", async () => {
+      const { fn } = mockFetch([{ status: 200, body: { client_secret: "cs_1_secret", publishable_key: "pk_test_bad-key", session_id: "cs_1", url: "https://checkout.stripe.com/y" } }]);
+      const res = await client(fn).partner.createCheckout("acc_1", body);
+      expect(res).toEqual({ mode: "redirect", url: "https://checkout.stripe.com/y" });
+    });
+
+    it("rejects a response with neither shape", async () => {
+      const { fn } = mockFetch([{ status: 200, body: { session_id: "cs_1" } }]);
+      const err = await client(fn).partner.createCheckout("acc_1", body).catch((e) => e);
+      expect(err).toBeInstanceOf(DocuFirmaError);
+      expect(err.code).toBe("invalid_response");
+    });
+  });
 });

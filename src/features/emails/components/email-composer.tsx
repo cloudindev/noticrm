@@ -130,11 +130,11 @@ export function EmailList({ emails, empty = "Sin emails registrados." }: { email
             <span
               className={`text-[10px] font-semibold uppercase rounded px-1.5 py-0.5 ${
                 e.direction === "INBOUND"
-                  ? "bg-sky-100 text-sky-700"
+                  ? "bg-sky-100 dark:bg-sky-500/15 text-sky-700 dark:text-sky-400"
                   : e.status === "SENT"
-                    ? "bg-green-100 text-green-700"
+                    ? "bg-green-100 dark:bg-green-500/15 text-green-700 dark:text-green-400"
                     : e.status === "FAILED"
-                      ? "bg-red-100 text-red-700"
+                      ? "bg-red-100 dark:bg-red-500/15 text-red-700 dark:text-red-400"
                       : "bg-muted text-muted-foreground"
               }`}
             >
