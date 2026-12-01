@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { syncSubscriptionSeats } from "@/features/billing/server/seats";
+import { RATE_LIMITS, rateLimit, rateLimitMessage } from "@/lib/rate-limit";
 import {
   canAssignRole,
   createInvite,
@@ -114,6 +115,10 @@ export async function resendInviteAction(tenantSlug: string, inviteId: string): 
       where: { id: inviteId, tenantId: ctx.tenant.id, status: "PENDING" },
     });
     if (!invite) return { error: "Invitación no encontrada." };
+
+    // Same daily budget as new invites: resending is also an outgoing email.
+    const limited = await rateLimit(RATE_LIMITS.inviteSendTenant, ctx.tenant.id);
+    if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
 
     // Touching the invite restarts its 14-day validity window.
     await prisma.invite.update({ where: { id: invite.id }, data: { updatedAt: new Date() } });

@@ -29,12 +29,12 @@ export async function completeWithGemini({ apiKey, model, system, messages }: Co
   }
   if (res.status === 400 || res.status === 403) {
     const msg = await readError(res);
-    if (/api key/i.test(msg)) throw new AiProviderError("La clave de API de Gemini no es válida.");
+    if (/api.?key/i.test(msg)) throw new AiProviderError("La clave de API de Gemini no es válida.");
     throw new AiProviderError(`Error de Gemini: ${msg}`);
   }
   if (res.status === 404) throw new AiProviderError(`El modelo «${model}» no existe en Gemini.`);
   if (res.status === 429) throw new AiProviderError("Límite de uso de Gemini alcanzado.");
-  if (!res.ok) throw new AiProviderError(`Error de Gemini (${res.status}): ${await readError(res)}`);
+  if (!res.ok) throw new AiProviderError(`Gemini no está disponible ahora mismo (error ${res.status}). Inténtalo más tarde.`);
   const data = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
     promptFeedback?: { blockReason?: string };
@@ -48,7 +48,12 @@ export async function completeWithGemini({ apiKey, model, system, messages }: Co
 export async function listGeminiModels(apiKey: string): Promise<string[]> {
   const res = await fetch(`${BASE}/models?pageSize=200`, { headers: { "x-goog-api-key": apiKey } }).catch(() => null);
   if (!res) throw new AiProviderError("No se pudo conectar con Gemini.");
-  if (!res.ok) throw new AiProviderError(`Error de Gemini (${res.status}): ${await readError(res)}`);
+  if (!res.ok) {
+    const msg = await readError(res);
+    if (/api.?key/i.test(msg) || res.status === 400 || res.status === 401 || res.status === 403)
+      throw new AiProviderError("La clave de API de Gemini no es válida.");
+    throw new AiProviderError(`Gemini no está disponible ahora mismo (error ${res.status}). Inténtalo más tarde.`);
+  }
   const data = (await res.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
   return (data.models ?? [])
     .filter((m) => m.supportedGenerationMethods?.includes("generateContent") && m.name.includes("gemini"))

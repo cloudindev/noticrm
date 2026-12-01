@@ -18,82 +18,109 @@ type Initial = {
   configured: Record<AiProvider, boolean>;
 };
 
-export function AISettingsForm({ tenantSlug, initial, canEdit }: { tenantSlug: string; initial: Initial; canEdit: boolean }) {
+const NETWORK_ERROR = "No se pudo conectar con el servidor. Inténtalo de nuevo.";
+
+/** Admin-only form: the page renders a read-only summary for everyone else. */
+export function AISettingsForm({ tenantSlug, initial }: { tenantSlug: string; initial: Initial }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState(initial.enabled);
   const [provider, setProvider] = useState<AiProvider>(initial.provider);
   const [model, setModel] = useState(initial.model);
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState<string[]>([]);
+  const [testError, setTestError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const meta = PROVIDERS.find((p) => p.id === provider)!;
   const configured = initial.configured[provider];
+  const willHaveKey = configured || apiKey.trim().length > 0;
 
   const pick = (p: AiProvider) => {
     setProvider(p);
     setModels([]);
     setApiKey("");
-    if (p !== initial.provider) setModel("");
-    else setModel(initial.model);
+    setTestError(null);
+    setModel(p === initial.provider ? initial.model : "");
   };
 
   const test = async () => {
     setTesting(true);
-    const res = await testAiProvider(tenantSlug, provider, apiKey || null);
+    setTestError(null);
+    const res = await testAiProvider(tenantSlug, provider, apiKey.trim() || null).catch(() => ({ error: NETWORK_ERROR }));
     setTesting(false);
-    if ("error" in res) return toast.error(res.error);
+    if ("error" in res) {
+      setTestError(res.error);
+      return toast.error(res.error);
+    }
     setModels(res.models);
-    toast.success(`Clave válida · ${res.models.length} modelos disponibles`);
+    toast.success(`Clave válida · ${res.models.length} ${res.models.length === 1 ? "modelo disponible" : "modelos disponibles"}`);
   };
 
-  const save = async () => {
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
     setSaving(true);
-    const res = await saveAiSettings(tenantSlug, { provider, model, enabled, apiKey: apiKey || null });
+    const res = await saveAiSettings(tenantSlug, { provider, model, enabled, apiKey: apiKey.trim() || null }).catch(() => ({
+      error: NETWORK_ERROR,
+    }));
     setSaving(false);
     if ("error" in res) return toast.error(res.error);
-    toast.success("Ajustes de IA guardados");
+    toast.success(enabled && !willHaveKey ? `Ajustes guardados. Añade una clave de ${meta.label} para usar el asistente.` : "Ajustes de IA guardados");
     setApiKey("");
     router.refresh();
   };
 
   const removeKey = async () => {
-    if (!confirm(`¿Eliminar la clave guardada de ${meta.label}?`)) return;
-    const res = await saveAiSettings(tenantSlug, { provider, model, enabled, clearKey: true });
+    if (!confirm(`¿Eliminar la clave guardada de ${meta.label}? El asistente dejará de funcionar con este proveedor.`)) return;
+    setRemoving(true);
+    const res = await saveAiSettings(tenantSlug, { provider, model, enabled, clearKey: true }).catch(() => ({ error: NETWORK_ERROR }));
+    setRemoving(false);
     if ("error" in res) return toast.error(res.error);
+    setModels([]);
     toast.success("Clave eliminada");
     router.refresh();
   };
 
   return (
-    <div className="space-y-8">
-      {!canEdit && (
-        <p className="text-sm rounded-lg border bg-muted/40 px-4 py-3">Solo los administradores pueden cambiar la configuración de IA.</p>
-      )}
-
-      <div className="flex items-center justify-between rounded-xl border p-4">
+    <form onSubmit={save} className="space-y-8">
+      <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
         <div>
-          <div className="text-sm font-medium">Asistente de IA</div>
-          <div className="text-xs text-muted-foreground">Activa el chat con tus datos en la página de inicio.</div>
+          <div id="ai-enabled-label" className="text-sm font-medium">
+            Asistente de IA
+          </div>
+          <div id="ai-enabled-hint" className="text-xs text-muted-foreground">
+            Activa el chat con tus datos en la página de inicio.
+          </div>
         </div>
-        <Switch checked={enabled} onCheckedChange={setEnabled} disabled={!canEdit} />
+        <Switch
+          checked={enabled}
+          onCheckedChange={setEnabled}
+          aria-labelledby="ai-enabled-label"
+          aria-describedby="ai-enabled-hint"
+        />
       </div>
 
-      <div className="space-y-3">
-        <div className="text-sm font-medium">Proveedor</div>
-        <div className="grid sm:grid-cols-3 gap-3">
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium mb-3">Proveedor</legend>
+        <div className="grid sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Proveedor">
           {PROVIDERS.map((p) => (
             <button
               key={p.id}
               type="button"
-              disabled={!canEdit}
+              role="radio"
+              aria-checked={provider === p.id}
               onClick={() => pick(p.id)}
               className={cn(
-                "rounded-xl border p-4 text-left transition-colors",
+                "rounded-xl border p-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#2f6bff]/40",
                 provider === p.id ? "border-[#2f6bff] ring-2 ring-[#2f6bff]/15" : "hover:bg-muted/40"
               )}
             >
-              <div className="text-sm font-semibold">{p.label}</div>
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-sm font-semibold">{p.label}</div>
+                {initial.provider === p.id && (
+                  <span className="shrink-0 rounded bg-[#2f6bff]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#2f6bff]">En uso</span>
+                )}
+              </div>
               <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
                 {initial.configured[p.id] ? (
                   <>
@@ -103,49 +130,76 @@ export function AISettingsForm({ tenantSlug, initial, canEdit }: { tenantSlug: s
                   "Sin clave"
                 )}
               </div>
-              {initial.provider === p.id && <div className="text-[10px] uppercase font-semibold text-[#2f6bff] mt-2">En uso</div>}
             </button>
           ))}
         </div>
-      </div>
+      </fieldset>
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <label className="text-sm font-medium flex items-center gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="ai-key" className="text-sm font-medium flex items-center gap-2">
             <KeyRound size={14} /> Clave de API de {meta.label}
           </label>
-          <a href={meta.keyUrl} target="_blank" rel="noreferrer" className="text-xs text-[#2f6bff] hover:underline flex items-center gap-1">
+          <a
+            href={meta.keyUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 text-xs text-[#2f6bff] hover:underline flex items-center gap-1"
+          >
             Obtener clave <ExternalLink size={11} />
           </a>
         </div>
         <div className="flex gap-2">
           <Input
+            id="ai-key"
             type="password"
             autoComplete="off"
+            spellCheck={false}
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={configured ? "•••••••• (guardada — escribe para reemplazarla)" : meta.keyHint}
-            disabled={!canEdit}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+              setTestError(null);
+            }}
+            placeholder={configured ? "•••••••• (guardada; escribe para reemplazarla)" : meta.keyHint}
+            aria-invalid={testError ? true : undefined}
+            aria-describedby="ai-key-hint"
           />
-          <Button variant="outline" onClick={test} disabled={!canEdit || testing || (!apiKey && !configured)} className="shrink-0 gap-1.5">
+          <Button type="button" variant="outline" onClick={test} disabled={testing || !willHaveKey} className="shrink-0 gap-1.5">
             {testing && <Loader2 size={14} className="animate-spin" />} Verificar
           </Button>
         </div>
-        {configured && canEdit && (
-          <button type="button" onClick={removeKey} className="text-xs text-red-600 hover:underline">
-            Eliminar clave guardada
-          </button>
+        {testError && (
+          <p role="alert" className="text-xs text-red-600">
+            {testError}
+          </p>
         )}
-        <p className="text-xs text-muted-foreground">La clave se guarda en tu espacio de trabajo y nunca se muestra de nuevo en el navegador.</p>
+        <p id="ai-key-hint" className="text-xs text-muted-foreground">
+          La clave se guarda en tu espacio de trabajo y nunca se vuelve a mostrar en el navegador.
+          {configured && (
+            <>
+              {" "}
+              <button
+                type="button"
+                onClick={removeKey}
+                disabled={removing}
+                className="text-red-600 hover:underline disabled:opacity-50 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+              >
+                {removing ? "Eliminando…" : "Eliminar clave guardada"}
+              </button>
+            </>
+          )}
+        </p>
       </div>
 
       <div className="space-y-2">
-        <label className="text-sm font-medium">Modelo</label>
+        <label htmlFor="ai-model" className="text-sm font-medium">
+          Modelo
+        </label>
         {models.length > 0 ? (
           <select
+            id="ai-model"
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            disabled={!canEdit}
             className="w-full h-9 rounded-lg border border-input bg-background px-2 text-sm"
           >
             <option value="">Por defecto ({meta.defaultModel})</option>
@@ -156,18 +210,23 @@ export function AISettingsForm({ tenantSlug, initial, canEdit }: { tenantSlug: s
             ))}
           </select>
         ) : (
-          <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Por defecto: ${meta.defaultModel}`} disabled={!canEdit} />
+          <Input id="ai-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Por defecto: ${meta.defaultModel}`} />
         )}
         <p className="text-xs text-muted-foreground">Pulsa «Verificar» para cargar la lista de modelos disponibles en tu cuenta.</p>
       </div>
 
-      {canEdit && (
-        <div className="flex justify-end">
-          <Button onClick={save} disabled={saving} className="bg-[#2f6bff] hover:bg-[#1a55e8] text-white">
-            {saving ? "Guardando…" : "Guardar"}
-          </Button>
-        </div>
+      {enabled && !willHaveKey && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+          {meta.label} no tiene clave: el asistente no podrá responder hasta que añadas una.
+        </p>
       )}
-    </div>
+
+      <div className="flex justify-end">
+        <Button type="submit" disabled={saving} className="bg-[#2f6bff] hover:bg-[#1a55e8] text-white gap-1.5">
+          {saving && <Loader2 size={14} className="animate-spin" />}
+          {saving ? "Guardando…" : "Guardar"}
+        </Button>
+      </div>
+    </form>
   );
 }

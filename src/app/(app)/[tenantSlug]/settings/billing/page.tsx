@@ -48,7 +48,6 @@ export default async function BillingSettingsPage({
       break;
   }
 
-  const disabledReason = !stripeReady ? "Pagos no configurados todavía" : !admin ? "Solo administradores" : undefined;
 
   return (
     <SettingsPage
@@ -67,7 +66,7 @@ export default async function BillingSettingsPage({
             Has cancelado el proceso de pago. No se ha realizado ningún cargo.
           </p>
         )}
-        {!stripeReady && !state.subscribed && <StripeNotConfiguredNote />}
+        {admin && !stripeReady && !state.subscribed && <StripeNotConfiguredNote />}
       </div>
 
       <section className="rounded-xl border border-border/60">
@@ -80,11 +79,11 @@ export default async function BillingSettingsPage({
             <p className="text-[13px] text-muted-foreground mt-1">{detail}</p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
-            {state.status !== "active" && !hasStripeSubscription && (
+            {admin && state.status !== "active" && !hasStripeSubscription && (
               <UpgradeButton
                 tenantSlug={tenantSlug}
-                disabled={Boolean(disabledReason)}
-                title={disabledReason}
+                disabled={!stripeReady}
+                title={!stripeReady ? "Pagos no configurados todavía" : undefined}
                 size="sm"
                 className="bg-[#2f6bff] text-white hover:bg-[#2f6bff]/90"
               >

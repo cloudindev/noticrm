@@ -19,26 +19,30 @@ export function GeneralSettingsForm({ tenantSlug, initialName, canEdit = true }:
   const [isPending, setIsPending] = useState(false);
 
   const copySlug = () => {
-    navigator.clipboard.writeText(tenantSlug);
-    toast.success("Identificador copiado al portapapeles");
+    navigator.clipboard
+      .writeText(tenantSlug)
+      .then(() => toast.success("Identificador copiado"))
+      .catch(() => toast.error("No se pudo copiar el identificador"));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      toast.error("El nombre del espacio de trabajo no puede estar vacío");
+    if (name.trim().length < 2) {
+      toast.error("El nombre debe tener al menos 2 caracteres.");
       return;
     }
-    
+
     setIsPending(true);
-    const result = await updateGeneralSettings(tenantSlug, { name });
+    const result = await updateGeneralSettings(tenantSlug, { name }).catch(() => ({
+      error: "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+    }));
     setIsPending(false);
 
     if ("error" in result) {
       toast.error(result.error);
     } else {
       setSavedName(name.trim());
-      toast.success("Ajustes guardados correctamente");
+      toast.success("Nombre del espacio actualizado");
     }
   };
 
@@ -46,8 +50,9 @@ export function GeneralSettingsForm({ tenantSlug, initialName, canEdit = true }:
     <form onSubmit={handleSubmit} className="flex flex-col gap-6 max-w-3xl">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
-          <label className="text-xs font-semibold text-muted-foreground">Nombre</label>
-          <Input 
+          <label htmlFor="workspace-name" className="text-xs font-semibold text-muted-foreground">Nombre</label>
+          <Input
+            id="workspace-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={!canEdit}
@@ -56,23 +61,28 @@ export function GeneralSettingsForm({ tenantSlug, initialName, canEdit = true }:
           />
         </div>
         <div className="flex flex-col gap-2">
-          <label className="text-xs font-semibold text-muted-foreground">Identificador (URL)</label>
+          <label htmlFor="workspace-slug" className="text-xs font-semibold text-muted-foreground">Identificador (URL)</label>
           <div className="relative">
-            <Input 
-              value={tenantSlug} 
-              readOnly 
+            <Input
+              id="workspace-slug"
+              value={tenantSlug}
+              readOnly
+              aria-describedby="workspace-slug-hint"
               className="h-9 shadow-sm bg-muted/30 px-3 pr-8 text-muted-foreground" 
             />
             <button 
               type="button"
               onClick={copySlug}
               aria-label="Copiar identificador"
-              className="absolute right-2 top-2.5 text-muted-foreground hover:text-foreground transition-colors"
+              title="Copiar identificador"
+              className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#2f6bff]/50"
             >
               <Copy size={14} />
             </button>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-1">El identificador único no se puede cambiar.</p>
+          <p id="workspace-slug-hint" className="text-[11px] text-muted-foreground mt-1">
+            Forma parte de todas las URL del espacio (noticrm.com/{tenantSlug}/…) y no se puede cambiar, para no romper enlaces ni marcadores.
+          </p>
         </div>
       </div>
       

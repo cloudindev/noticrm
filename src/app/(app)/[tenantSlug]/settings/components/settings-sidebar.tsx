@@ -2,16 +2,31 @@
 
 import React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+
+/** Lowercase without accents, so "suscripcion" finds "Suscripción". */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 type NavLink = { href: string; label: string; icon: React.ElementType; keywords: string };
 
 export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: string; isAdmin?: boolean }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = React.useState("");
+  const mobileNavRef = React.useRef<HTMLElement>(null);
+
+  // Mobile tabs overflow horizontally: keep the current page's tab visible.
+  React.useEffect(() => {
+    const nav = mobileNavRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    const navBox = nav.getBoundingClientRect();
+    const box = active.getBoundingClientRect();
+    nav.scrollLeft += box.left - navBox.left - (navBox.width - box.width) / 2;
+  }, [pathname]);
   const base = `/${tenantSlug}/settings`;
 
   const groups: { title: string; links: NavLink[] }[] = [
@@ -44,9 +59,9 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
       : []),
   ];
 
-  const q = searchQuery.trim().toLowerCase();
+  const q = fold(searchQuery.trim());
   const filtered = groups
-    .map((g) => ({ ...g, links: q ? g.links.filter((l) => l.label.toLowerCase().includes(q) || l.keywords.includes(q)) : g.links }))
+    .map((g) => ({ ...g, links: q ? g.links.filter((l) => fold(`${l.label} ${l.keywords}`).includes(q)) : g.links }))
     .filter((g) => g.links.length > 0);
   const allLinks = groups.flatMap((g) => g.links);
 
@@ -68,7 +83,7 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
           {backLink}
           <span className="text-sm font-semibold">Ajustes</span>
         </div>
-        <nav aria-label="Ajustes" className="flex gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none]">
+        <nav ref={mobileNavRef} aria-label="Ajustes" className="flex gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none]">
           {allLinks.map((link) => {
             const active = pathname === link.href;
             return (
@@ -104,16 +119,21 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
               aria-label="Buscar ajustes"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter opens the first match; Escape clears the search.
+                if (e.key === "Enter" && q && filtered[0]) router.push(filtered[0].links[0].href);
+                if (e.key === "Escape") setSearchQuery("");
+              }}
               className="w-full bg-background pl-8 shadow-none h-8 text-xs border-border/60 rounded-md focus-visible:ring-1"
             />
           </div>
         </div>
 
         <div className="flex-1 overflow-auto py-2">
-          {filtered.map((g) => (
+          {filtered.map((g, gi) => (
             <div key={g.title} className="px-4 mb-6">
-              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{g.title}</h3>
-              <nav className="flex flex-col gap-0.5">
+              <h3 id={`settings-group-${gi}`} className="mb-2 text-xs font-semibold text-muted-foreground">{g.title}</h3>
+              <nav aria-labelledby={`settings-group-${gi}`} className="flex flex-col gap-0.5">
                 {g.links.map((link) => {
                   const active = pathname === link.href;
                   const Icon = link.icon;
@@ -123,7 +143,7 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
                       href={link.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm outline-none transition-colors",
+                        "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#2f6bff]/40",
                         active
                           ? "bg-black/5 dark:bg-white/10 font-medium text-foreground"
                           : "text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 hover:text-foreground"
@@ -139,7 +159,7 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
           ))}
 
           {q && filtered.length === 0 && (
-            <div className="px-4 text-center mt-4 text-sm text-muted-foreground">No se encontraron ajustes para «{searchQuery}»</div>
+            <div role="status" className="px-4 text-center mt-4 text-sm text-muted-foreground">No se encontraron ajustes para «{searchQuery.trim()}»</div>
           )}
         </div>
       </aside>

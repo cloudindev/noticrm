@@ -2,10 +2,12 @@ import React from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requirePageContext } from "@/lib/tenant";
+import { User } from "lucide-react";
 import { ProfileClient } from "@/features/settings/components/profile-client";
+import { SettingsPage } from "@/features/settings/components/settings-page";
 
 export const metadata = {
-  title: "Perfil | NotiCRM",
+  title: "Perfil | Ajustes | NotiCRM",
   description: "Gestiona tu perfil y credenciales.",
 };
 
@@ -20,11 +22,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ tenant
   if (!user) notFound();
 
   return (
-    <div className="px-4 py-8 sm:p-8 lg:p-12">
+    <SettingsPage icon={<User size={16} />} title="Perfil" description="Tus datos personales. Son los mismos en todos tus espacios de trabajo.">
       <ProfileClient
         tenantSlug={tenantSlug}
         user={{ name: user.name, email: user.email, image: user.image, hasPassword: Boolean(user.passwordHash) }}
       />
-    </div>
+    </SettingsPage>
   );
 }

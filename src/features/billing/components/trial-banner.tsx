@@ -15,10 +15,15 @@ export function TrialBanner({ state, tenantSlug, admin }: { state: BillingState;
         <span className="truncate">
           {days === 1 ? "Te queda 1 día de prueba" : `Te quedan ${days} días de prueba`}
         </span>
-        <span aria-hidden>·</span>
-        <Link href={href} className="shrink-0 font-medium text-[#2f6bff] hover:underline">
-          Activar suscripción
-        </Link>
+        {/* Only admins can subscribe: members just see the countdown. */}
+        {admin && (
+          <>
+            <span aria-hidden>·</span>
+            <Link href={href} className="shrink-0 font-medium text-[#2f6bff] hover:underline">
+              Activar suscripción
+            </Link>
+          </>
+        )}
       </div>
     );
   }

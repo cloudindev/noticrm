@@ -5,9 +5,12 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { prisma } from "@/lib/prisma";
 import { getPublicS3Url, getS3Client } from "@/lib/s3";
 import { revalidateTenant, EMAIL_RE } from "@/lib/crm";
+import { getStripe } from "@/lib/stripe";
+import { RATE_LIMITS, rateLimit, rateLimitMessage } from "@/lib/rate-limit";
 import { AccessError, actionError, requireActionContext } from "@/lib/tenant";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const S3_TIMEOUT_MS = 10_000;
 const IMAGE_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -36,7 +39,9 @@ async function uploadImage(formData: FormData, keyPrefix: string) {
         Key: key,
         Body: Buffer.from(await file.arrayBuffer()),
         ContentType: file.type,
-      })
+      }),
+      // Fail fast when the storage endpoint is unreachable instead of hanging the request.
+      { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) }
     );
   } catch (err) {
     console.error("S3 upload failed", err);
@@ -75,23 +80,41 @@ export async function removeProfileAvatar(tenantSlug: string) {
   }
 }
 
-export async function updateProfileDetails(tenantSlug: string, input: { name: string; email: string }) {
+export async function updateProfileDetails(
+  tenantSlug: string,
+  input: { name: string; email: string; currentPassword?: string }
+) {
   try {
     const ctx = await requireActionContext(tenantSlug);
     const name = String(input.name ?? "").trim();
     const email = String(input.email ?? "").trim().toLowerCase();
     if (name.length < 2) return { error: "El nombre debe tener al menos 2 caracteres." };
-    if (!EMAIL_RE.test(email)) return { error: "Introduce un email válido." };
+    if (name.length > 80) return { error: "El nombre no puede superar los 80 caracteres." };
+    if (email.length > 254 || !EMAIL_RE.test(email)) return { error: "Introduce un email válido." };
 
-    const current = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true } });
-    if (email !== current?.email) {
-      const taken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-      if (taken && taken.id !== ctx.userId) return { error: "Ese email ya lo usa otra cuenta." };
+    const current = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true, passwordHash: true } });
+    if (!current) return { error: "Usuario no encontrado." };
+    const emailChanged = email !== current.email?.toLowerCase();
+
+    if (emailChanged) {
+      // The email is the login: changing it needs the current password (stolen-session protection).
+      if (current.passwordHash) {
+        const limited = await rateLimit(RATE_LIMITS.passwordChange, ctx.userId);
+        if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
+        const password = String(input.currentPassword ?? "");
+        if (!password) return { error: "Confirma tu contraseña actual para cambiar el email." };
+        if (!(await bcrypt.compare(password, current.passwordHash))) return { error: "La contraseña actual no es correcta." };
+      }
+      const taken = await prisma.user.findFirst({
+        where: { email: { equals: email, mode: "insensitive" }, NOT: { id: ctx.userId } },
+        select: { id: true },
+      });
+      if (taken) return { error: "Ese email ya lo usa otra cuenta." };
     }
 
-    await prisma.user.update({ where: { id: ctx.userId }, data: { name, email } });
+    await prisma.user.update({ where: { id: ctx.userId }, data: { name, ...(emailChanged && { email }) } });
     revalidateTenant(tenantSlug);
-    return { success: true as const, emailChanged: email !== current?.email };
+    return { success: true as const, emailChanged };
   } catch (err) {
     return fail(err, "No se pudo actualizar el perfil.");
   }
@@ -100,11 +123,14 @@ export async function updateProfileDetails(tenantSlug: string, input: { name: st
 export async function changePassword(tenantSlug: string, input: { currentPassword: string; newPassword: string }) {
   try {
     const ctx = await requireActionContext(tenantSlug);
+    const limited = await rateLimit(RATE_LIMITS.passwordChange, ctx.userId);
+    if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
+
     const next = String(input.newPassword ?? "");
     if (next.length < 8) return { error: "La nueva contraseña debe tener al menos 8 caracteres." };
     if (next.length > 72) return { error: "La contraseña no puede superar los 72 caracteres." };
 
-    const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { passwordHash: true } });
+    const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true, passwordHash: true } });
     if (!user) return { error: "Usuario no encontrado." };
     if (user.passwordHash) {
       const ok = await bcrypt.compare(String(input.currentPassword ?? ""), user.passwordHash);
@@ -113,7 +139,10 @@ export async function changePassword(tenantSlug: string, input: { currentPasswor
     }
 
     await prisma.user.update({ where: { id: ctx.userId }, data: { passwordHash: await bcrypt.hash(next, 12) } });
-    return { success: true as const };
+
+    // Sessions are bound to the password, so this revokes every session (this one included). The
+    // client signs in again with the new password to keep this browser signed in.
+    return { success: true as const, email: user.email };
   } catch (err) {
     return fail(err, "No se pudo cambiar la contraseña.");
   }
@@ -166,6 +195,10 @@ export async function deleteWorkspaceAction(tenantSlug: string, confirmName: str
       return { error: "El nombre escrito no coincide con el del espacio de trabajo." };
     }
 
+    // Stop billing first: a deleted workspace must not keep charging the customer.
+    const cancelError = await cancelStripeSubscription(ctx.tenant.stripeSubscriptionId);
+    if (cancelError) return { error: cancelError };
+
     // Relations cascade from Tenant (members, records, invoices…).
     await prisma.tenant.delete({ where: { id: ctx.tenant.id } });
     const other = await prisma.membership.findFirst({
@@ -176,5 +209,23 @@ export async function deleteWorkspaceAction(tenantSlug: string, confirmName: str
     return { success: true as const, redirectTo: other ? `/${other.tenant.slug}/home` : "/onboarding" };
   } catch (err) {
     return fail(err, "No se pudo eliminar el espacio de trabajo.");
+  }
+}
+
+/** Cancels the workspace's Stripe subscription immediately. Returns a user-facing error, or null when done/nothing to do. */
+async function cancelStripeSubscription(subscriptionId: string | null): Promise<string | null> {
+  if (!subscriptionId) return null;
+  const stripe = getStripe();
+  if (!stripe) {
+    return "Este espacio tiene una suscripción de pago que no se puede cancelar desde este entorno (pagos no configurados). Contacta con soporte para eliminarlo.";
+  }
+  try {
+    const sub = await stripe.subscriptions.retrieve(subscriptionId);
+    if (sub.status !== "canceled" && sub.status !== "incomplete_expired") await stripe.subscriptions.cancel(subscriptionId);
+    return null;
+  } catch (err) {
+    if ((err as { code?: string })?.code === "resource_missing") return null;
+    console.error("Stripe cancel before workspace delete failed", err);
+    return "No se pudo cancelar la suscripción en Stripe, así que no se ha eliminado nada. Inténtalo de nuevo o cancélala desde «Gestionar en Stripe».";
   }
 }

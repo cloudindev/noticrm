@@ -34,7 +34,9 @@ export function WorkspaceDeleteZone({
   async function handleDelete() {
     if (!isConfirmed) return;
     setIsDeleting(true);
-    const res = await deleteWorkspaceAction(tenantSlug, confirmText);
+    const res = await deleteWorkspaceAction(tenantSlug, confirmText).catch(() => ({
+      error: "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+    }));
     if ("error" in res) {
       setIsDeleting(false);
       toast.error(res.error);
@@ -52,10 +54,13 @@ export function WorkspaceDeleteZone({
       <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="text-[14px] font-semibold text-foreground mb-1">Eliminar espacio de trabajo</h3>
-          <p className="text-sm text-muted-foreground">Se borrarán todos sus datos y miembros. No se puede deshacer. Solo el propietario puede hacerlo.</p>
+          <p className="text-sm text-muted-foreground">
+            Borra todos los datos, los miembros pierden el acceso y se cancela la suscripción. No se puede deshacer.
+          </p>
         </div>
 
         <Dialog open={isOpen} onOpenChange={(open) => {
+          if (isDeleting) return;
           setIsOpen(open);
           if (!open) setConfirmText("");
         }}>
@@ -65,7 +70,7 @@ export function WorkspaceDeleteZone({
               Eliminar espacio
             </Button>
           } />
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="sm:max-w-md" showCloseButton={!isDeleting}>
             <DialogHeader className="space-y-3">
               <DialogTitle className="text-xl text-red-600 flex items-center gap-2">
                 <Trash2 size={20} />
@@ -73,11 +78,12 @@ export function WorkspaceDeleteZone({
               </DialogTitle>
               <DialogDescription className="text-base text-muted-foreground">
                 Esta acción es <span className="font-semibold text-foreground">permanente e irreversible</span>. 
-                Se borrarán todas las empresas, personas, oportunidades, tareas, facturas, miembros y ajustes del espacio de trabajo <b>{workspaceName}</b>.
+                Se borrarán todas las empresas, personas, oportunidades, tareas, notas, facturas, miembros y ajustes de <b className="text-foreground">{workspaceName}</b>,
+                y se cancelará la suscripción de inmediato. Te recomendamos exportar tus datos antes.
               </DialogDescription>
             </DialogHeader>
             <div className="py-4 space-y-3">
-              <label className="text-sm font-medium text-foreground">
+              <label htmlFor="delete-confirm" className="text-sm font-medium text-foreground">
                 Escribe el nombre del espacio de trabajo para confirmar:
                 <br />
                 <span className="text-muted-foreground select-all font-mono bg-muted px-1 py-0.5 rounded text-xs mt-1 inline-block">
@@ -85,10 +91,13 @@ export function WorkspaceDeleteZone({
                 </span>
               </label>
               <Input
+                id="delete-confirm"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void handleDelete();
+                }}
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
-                placeholder={workspaceName}
-                aria-label="Nombre del espacio de trabajo"
+                spellCheck={false}
                 autoComplete="off"
                 className="font-medium"
               />
@@ -102,9 +111,9 @@ export function WorkspaceDeleteZone({
                 variant="destructive" 
                 onClick={handleDelete} 
                 disabled={!isConfirmed || isDeleting}
-                className="bg-red-600 hover:bg-red-700"
+                className="bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700"
               >
-                {isDeleting ? "Eliminando..." : "Eliminar permanentemente"}
+                {isDeleting ? "Eliminando…" : "Eliminar permanentemente"}
               </Button>
             </DialogFooter>
           </DialogContent>
