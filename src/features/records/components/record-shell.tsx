@@ -31,7 +31,13 @@ export function RecordShell(props: Props) {
   const router = useRouter();
   const [tab, setTab] = useState(props.tabs[0]?.id);
   const [deleting, setDeleting] = useState(false);
-  const active = props.tabs.find((t) => t.id === tab) ?? props.tabs[0];
+  // Below lg the attributes sidebar is hidden, so it is offered as a "Detalles" tab instead.
+  const tabs: (RecordTab & { mobileOnly?: boolean })[] = [
+    ...props.tabs.slice(0, 1),
+    { id: "__details", label: "Detalles", content: props.sidebar, mobileOnly: true },
+    ...props.tabs.slice(1),
+  ];
+  const active = tabs.find((t) => t.id === tab) ?? tabs[0];
 
   const copyLink = async () => {
     await navigator.clipboard.writeText(window.location.href);
@@ -53,13 +59,17 @@ export function RecordShell(props: Props) {
   return (
     <div className="flex h-full flex-col bg-background overflow-hidden">
       {/* Breadcrumb bar */}
-      <div className="flex items-center justify-between gap-4 border-b border-border/40 px-6 h-12 shrink-0">
-        <Link href={props.backHref} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ChevronLeft size={16} /> {props.backLabel}
+      <div className="flex items-center justify-between gap-3 border-b border-border/40 px-4 sm:px-6 h-12 shrink-0">
+        <Link
+          href={props.backHref}
+          aria-label={`Volver a ${props.backLabel}`}
+          className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground shrink-0"
+        >
+          <ChevronLeft size={16} /> <span className="hidden sm:inline">{props.backLabel}</span>
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           {props.actions}
-          <Button variant="outline" size="icon-sm" onClick={copyLink} title="Copiar enlace">
+          <Button variant="outline" size="icon-sm" onClick={copyLink} title="Copiar enlace" aria-label="Copiar enlace" className="shrink-0">
             <Link2 size={14} />
           </Button>
           {props.canDelete && (
@@ -69,7 +79,8 @@ export function RecordShell(props: Props) {
               onClick={remove}
               disabled={deleting}
               title="Eliminar"
-              className="text-red-500 hover:text-red-600 hover:bg-red-50"
+              aria-label="Eliminar registro"
+              className="shrink-0 text-red-500 hover:text-red-600 hover:bg-red-50"
             >
               <Trash2 size={14} />
             </Button>
@@ -79,22 +90,24 @@ export function RecordShell(props: Props) {
 
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 min-w-0 overflow-y-auto">
-          <div className="px-8 pt-7 pb-0">
+          <div className="px-4 sm:px-8 pt-5 sm:pt-7 pb-0">
             <div className="flex items-center gap-4">
               {props.avatar}
               <div className="min-w-0">
-                <h1 className="text-2xl font-semibold tracking-tight truncate">{props.title}</h1>
-                {props.subtitle && <div className="text-sm text-muted-foreground mt-0.5 truncate">{props.subtitle}</div>}
+                <h1 className="text-xl sm:text-2xl font-semibold tracking-tight truncate">{props.title}</h1>
+                {props.subtitle && <div className="text-sm text-muted-foreground mt-0.5 min-w-0">{props.subtitle}</div>}
               </div>
             </div>
             <div className="flex items-center gap-1 mt-6 border-b border-border/40 overflow-x-auto">
-              {props.tabs.map((t) => (
+              {tabs.map((t) => (
                 <button
                   key={t.id}
                   type="button"
+                  aria-current={active?.id === t.id ? "page" : undefined}
                   onClick={() => setTab(t.id)}
                   className={cn(
                     "relative px-3 pb-2.5 pt-1 text-[13px] font-medium whitespace-nowrap transition-colors",
+                    t.mobileOnly && "lg:hidden",
                     active?.id === t.id ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -107,7 +120,7 @@ export function RecordShell(props: Props) {
               ))}
             </div>
           </div>
-          <div className="px-8 py-7 max-w-[900px]">{active?.content}</div>
+          <div className="px-4 sm:px-8 py-5 sm:py-7 max-w-[900px]">{active?.content}</div>
         </div>
 
         <aside className="hidden lg:block w-[360px] shrink-0 border-l border-border/40 overflow-y-auto px-6 py-6">{props.sidebar}</aside>

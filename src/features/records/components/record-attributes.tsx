@@ -3,14 +3,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
 import { Check, ChevronDown, ExternalLink } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-import { entityPath, formatMoney, type EntityType } from "@/lib/crm-client";
+import { entityPath, formatDay, formatMoney, type EntityType } from "@/lib/crm-client";
 import type { MemberItem } from "@/lib/queries";
 import type { FieldDef } from "../fields";
 import { updateRecordField } from "../actions";
@@ -57,13 +55,16 @@ export function RecordAttributes(props: Props) {
 }
 
 function useFieldSaver({ tenantSlug, entityType, recordId, values, onChange }: Props, field: string) {
-  const [value, setValue] = useState<unknown>(values[field] ?? null);
+  const external = values[field] ?? null;
+  const [value, setValue] = useState<unknown>(external);
   const [saving, setSaving] = useState(false);
-  // Resync from the server values whenever they (or the field) change (adjust state during render).
-  const [synced, setSynced] = useState({ values, field });
-  if (synced.values !== values || synced.field !== field) {
-    setSynced({ values, field });
-    setValue(values[field] ?? null);
+  // Resync when this field's value changes upstream (adjust state during render). Comparing the
+  // field's own value, not the whole object, keeps a save in flight from being clobbered when
+  // another field's save lands first.
+  const [synced, setSynced] = useState({ external, field });
+  if (synced.external !== external || synced.field !== field) {
+    setSynced({ external, field });
+    setValue(external);
   }
 
   const save = async (next: unknown) => {
@@ -124,7 +125,7 @@ function displayValue(def: FieldDef, value: unknown) {
     case "percent":
       return `${value}%`;
     case "date":
-      return format(new Date(String(value)), "d MMM yyyy", { locale: es });
+      return formatDay(String(value));
     case "url":
       return String(value).replace(/^https?:\/\//, "").replace(/\/$/, "");
     default:

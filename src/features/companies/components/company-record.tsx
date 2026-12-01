@@ -35,6 +35,12 @@ interface Props {
 
 export function CompanyRecord(p: Props) {
   const [values, setValues] = useState<Record<string, unknown>>(p.company);
+  // Take fresh server data after a save revalidates the page (e.g. closedAt, probability, logo).
+  const [syncedCompany, setSyncedCompany] = useState(p.company);
+  if (p.company !== syncedCompany) {
+    setSyncedCompany(p.company);
+    setValues(p.company);
+  }
   const [personOpen, setPersonOpen] = useState(false);
   const [leadOpen, setLeadOpen] = useState(false);
   const onChange = (field: string, value: unknown) => setValues((v) => ({ ...v, [field]: value }));
@@ -132,7 +138,7 @@ export function CompanyRecord(p: Props) {
         recordId={p.company.id}
         title={name}
         subtitle={
-          <span className="flex items-center gap-3">
+          <span className="flex items-center flex-wrap gap-x-3 gap-y-1">
             {status && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{status}</span>}
             {website && (
               <a href={website} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-foreground">
@@ -199,6 +205,8 @@ export function CompanyRecord(p: Props) {
                 tasks={p.tasks}
                 members={p.members}
                 currentUserId={p.currentUserId}
+                canCreate={p.permissions.canCreate}
+                canDelete={p.permissions.canDelete}
               />
             ),
           },

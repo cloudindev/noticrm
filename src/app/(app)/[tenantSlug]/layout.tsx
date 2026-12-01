@@ -32,8 +32,16 @@ export default async function AppLayout({
   const billingEnabled = (ctx.tenant.modules ?? []).includes("billing");
   const billing = billingState(ctx.tenant);
 
+  const access = {
+    companies: canAccess(m, "companies"),
+    people: canAccess(m, "people"),
+    leads: canAccess(m, "leads"),
+    tasks: canAccess(m, "tasks"),
+    admin: isAdmin(m),
+  };
+
   return (
-    <CommandPaletteProvider tenantSlug={tenantSlug} billingEnabled={billingEnabled}>
+    <CommandPaletteProvider tenantSlug={tenantSlug} billingEnabled={billingEnabled} access={access}>
       <div className="flex h-screen w-full overflow-hidden bg-background">
         <AppSidebar
           tenantSlug={tenantSlug}
@@ -41,13 +49,7 @@ export default async function AppLayout({
           tenantLogoUrl={ctx.tenant.logoUrl}
           workspaces={memberships.map((x) => x.tenant)}
           user={{ name: userName, email: user?.email ?? "", initials: initialsOf(userName), image: user?.image ?? null }}
-          access={{
-            companies: canAccess(m, "companies"),
-            people: canAccess(m, "people"),
-            leads: canAccess(m, "leads"),
-            tasks: canAccess(m, "tasks"),
-            admin: isAdmin(m),
-          }}
+          access={access}
           openTasks={openTasks}
           billingEnabled={billingEnabled}
         />

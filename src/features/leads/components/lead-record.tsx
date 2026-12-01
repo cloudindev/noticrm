@@ -12,7 +12,8 @@ import { RecordTimeline } from "@/features/records/components/record-timeline";
 import { LEAD_FIELDS } from "@/features/records/fields";
 import { updateRecordField } from "@/features/records/actions";
 import { LEAD_STAGES, OPEN_STAGES, stageLabel } from "../constants";
-import { formatMoney } from "@/lib/crm-client";
+import { formatDay, formatMoney } from "@/lib/crm-client";
+import { ClientOnly } from "@/features/records/components/client-only";
 import { initialsOf } from "@/lib/initials";
 import type { ActivityDTO, MemberItem, NoteDTO, TaskDTO } from "@/lib/queries";
 import type { Permissions } from "@/lib/tenant";
@@ -41,6 +42,12 @@ interface Props {
 
 export function LeadRecord(p: Props) {
   const [values, setValues] = useState<Record<string, unknown>>(p.lead);
+  // Take fresh server data after a save revalidates the page (e.g. closedAt, probability, logo).
+  const [syncedLead, setSyncedLead] = useState(p.lead);
+  if (p.lead !== syncedLead) {
+    setSyncedLead(p.lead);
+    setValues(p.lead);
+  }
   const [emailOpen, setEmailOpen] = useState(false);
   const onChange = (field: string, value: unknown) => setValues((v) => ({ ...v, [field]: value }));
   const name = (values.name as string) || p.lead.name;
@@ -160,7 +167,7 @@ export function LeadRecord(p: Props) {
           >
             {stage === "WON" ? <Trophy size={15} /> : <XCircle size={15} />}
             {stage === "WON" ? "Oportunidad ganada" : "Oportunidad perdida"}
-            {values.closedAt ? ` el ${format(new Date(String(values.closedAt)), "d MMM yyyy", { locale: es })}` : ""}
+            {values.closedAt ? <ClientOnly>{` el ${format(new Date(String(values.closedAt)), "d MMM yyyy", { locale: es })}`}</ClientOnly> : ""}
             {stage === "LOST" && values.lostReason ? ` · ${String(values.lostReason)}` : ""}
           </div>
         )}
@@ -172,7 +179,7 @@ export function LeadRecord(p: Props) {
         <Stat label="Valor ponderado" value={value !== null && probability !== null ? formatMoney((value * probability) / 100, currency) : "—"} />
         <Stat
           label="Cierre previsto"
-          value={values.dueDate ? format(new Date(String(values.dueDate)), "d MMM yyyy", { locale: es }) : "Sin fecha"}
+          value={values.dueDate ? formatDay(String(values.dueDate)) : "Sin fecha"}
         />
       </div>
 
@@ -271,7 +278,7 @@ export function LeadRecord(p: Props) {
         recordId={p.lead.id}
         title={name}
         subtitle={
-          <span className="flex items-center gap-3">
+          <span className="flex items-center flex-wrap gap-x-3 gap-y-1">
             <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{stageLabel(stage)}</span>
             <span>{formatMoney(value, currency)}</span>
             {p.company && <span>· {p.company.name}</span>}
@@ -340,6 +347,8 @@ export function LeadRecord(p: Props) {
                 tasks={p.tasks}
                 members={p.members}
                 currentUserId={p.currentUserId}
+                canCreate={p.permissions.canCreate}
+                canDelete={p.permissions.canDelete}
               />
             ),
           },

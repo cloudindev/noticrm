@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { EMAIL_RE, isEntityType, logActivity, logoFromWebsite, revalidateTenant } from "@/lib/crm";
 import { LEAD_STAGES } from "@/features/leads/constants";
+import { parseAmount } from "@/lib/crm-client";
 
 const norm = (s: string) =>
   s
@@ -102,6 +103,8 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
 
     let created = 0;
     const skipped: string[] = [];
+    // Rows imported with some data dropped (e.g. an invalid email): reported, but not skipped.
+    const warnings: string[] = [];
     for (const [i, raw] of rows.entries()) {
       const r = mapRow(entityType, raw);
       const line = i + 2; // +1 header, +1 human numbering
@@ -110,7 +113,7 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
         continue;
       }
       if (r.email && !EMAIL_RE.test(r.email)) {
-        skipped.push(`Fila ${line}: email no válido`);
+        warnings.push(`Fila ${line}: email no válido (se importa sin email)`);
         delete r.email;
       }
       if (entityType === "COMPANY") {
@@ -166,7 +169,7 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
       } else {
         const stage =
           LEAD_STAGES.find((s) => norm(s.id) === norm(r.status ?? "") || norm(s.label) === norm(r.status ?? "")) ?? LEAD_STAGES[0];
-        const value = r.value ? Number(r.value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : null;
+        const value = r.value ? parseAmount(r.value) : null;
         const due = r.dueDate ? new Date(r.dueDate) : null;
         const rec = await prisma.lead.create({
           data: {
@@ -175,7 +178,7 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
             name: r.name,
             status: stage.id,
             probability: stage.probability,
-            value: value !== null && Number.isFinite(value) ? value : null,
+            value,
             source: r.source ?? null,
             dueDate: due && !Number.isNaN(due.getTime()) ? due : null,
             notes: r.notes ?? null,
@@ -188,7 +191,7 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
     }
 
     revalidateTenant(tenantSlug);
-    return { success: true, created, skipped: skipped.slice(0, 20), skippedCount: skipped.length };
+    return { success: true, created, skipped: skipped.slice(0, 20), skippedCount: skipped.length, warnings: warnings.slice(0, 20) };
   } catch (err) {
     return actionError(err, "No se pudo completar la importación");
   }

@@ -10,7 +10,7 @@ import type { EntityType } from "@/lib/crm-client";
 import type { MemberItem, TaskDTO } from "@/lib/queries";
 import { createTask, deleteTask, updateTaskStatus } from "@/features/tasks/actions";
 import { InlineTaskCreator } from "@/features/tasks/components/inline-task-creator";
-import { dueLabel } from "@/features/tasks/components/task-utils";
+import { DueLabel } from "@/features/tasks/components/due-label";
 
 interface Props {
   tenantSlug: string;
@@ -20,9 +20,22 @@ interface Props {
   tasks: TaskDTO[];
   members: MemberItem[];
   currentUserId: string;
+  canCreate?: boolean;
+  /** Delete rights; members can always delete tasks assigned to themselves. */
+  canDelete?: boolean;
 }
 
-export function RecordTasks({ tenantSlug, entityType, entityId, recordName, tasks: initial, members, currentUserId }: Props) {
+export function RecordTasks({
+  tenantSlug,
+  entityType,
+  entityId,
+  recordName,
+  tasks: initial,
+  members,
+  currentUserId,
+  canCreate = true,
+  canDelete = true,
+}: Props) {
   const [tasks, setTasks] = useState(initial);
   const [creating, setCreating] = useState(false);
   // Resync the optimistic list when the server sends new tasks (adjust state during render).
@@ -42,6 +55,7 @@ export function RecordTasks({ tenantSlug, entityType, entityId, recordName, task
   };
 
   const remove = async (t: TaskDTO) => {
+    if (!confirm(`¿Eliminar la tarea «${t.title}»?`)) return;
     setTasks((prev) => prev.filter((x) => x.id !== t.id));
     const res = await deleteTask(tenantSlug, t.id);
     if ("error" in res) {
@@ -85,9 +99,11 @@ export function RecordTasks({ tenantSlug, entityType, entityId, recordName, task
           onSave={create}
         />
       ) : (
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setCreating(true)}>
-          <Plus size={14} /> Nueva tarea
-        </Button>
+        canCreate && (
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setCreating(true)}>
+            <Plus size={14} /> Nueva tarea
+          </Button>
+        )
       )}
 
       {tasks.length === 0 && !creating && (
@@ -100,28 +116,30 @@ export function RecordTasks({ tenantSlug, entityType, entityId, recordName, task
       {[...open, ...done].length > 0 && (
         <div className="border border-border/50 rounded-xl divide-y divide-border/40 bg-background">
           {[...open, ...done].map((t) => {
-            const due = dueLabel(t.dueDate, t.completed);
             return (
               <div key={t.id} className={`group flex items-center gap-3 px-4 py-2.5 ${t.completed ? "opacity-60" : ""}`}>
                 <Checkbox checked={t.completed} onCheckedChange={() => toggle(t)} className="rounded-full h-4 w-4" />
                 <span className={`flex-1 text-[13px] font-medium truncate ${t.completed ? "line-through text-muted-foreground" : ""}`}>
                   {t.title}
                 </span>
-                <span className={`text-xs ${t.completed ? "text-muted-foreground" : due.className}`}>{due.label}</span>
+                <DueLabel dueDate={t.dueDate} completed={t.completed} className="text-xs shrink-0" />
                 {t.assignee && (
                   <Avatar className="h-5 w-5" title={t.assignee.name}>
                     {t.assignee.avatar && <AvatarImage src={t.assignee.avatar} alt={t.assignee.name} />}
                     <AvatarFallback className="text-[8px] bg-[#00a4ef] text-white">{t.assignee.initials}</AvatarFallback>
                   </Avatar>
                 )}
-                <button
-                  type="button"
-                  onClick={() => remove(t)}
-                  className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-600"
-                  title="Eliminar"
-                >
-                  <Trash2 size={14} />
-                </button>
+                {(canDelete || t.assignee?.id === currentUserId) && (
+                  <button
+                    type="button"
+                    onClick={() => remove(t)}
+                    className="sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-red-600"
+                    title="Eliminar"
+                    aria-label="Eliminar tarea"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
               </div>
             );
           })}

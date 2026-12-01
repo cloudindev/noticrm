@@ -154,17 +154,21 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
     });
 
   const bulkDelete = async () => {
-    if (!confirm(`¿Eliminar ${selected.size} registro(s)? Esta acción no se puede deshacer.`)) return;
+    // Only rows that still exist (a selection can outlive a refresh).
+    const ids = p.rows.filter((r) => selected.has(r.id)).map((r) => r.id);
+    if (!ids.length || !confirm(`¿Eliminar ${ids.length} registro(s)? Esta acción no se puede deshacer.`)) return;
     setDeleting(true);
     let ok = 0;
-    for (const id of selected) {
+    const errors = new Set<string>();
+    for (const id of ids) {
       const res = await deleteRecord(p.tenantSlug, p.entityType, id);
-      if ("error" in res) toast.error(res.error);
+      if ("error" in res) errors.add(res.error);
       else ok++;
     }
     setDeleting(false);
     setSelected(new Set());
-    toast.success(`${ok} registro(s) eliminados`);
+    errors.forEach((e) => toast.error(e));
+    if (ok) toast.success(ok === 1 ? "1 registro eliminado" : `${ok} registros eliminados`);
     router.refresh();
   };
 
@@ -194,24 +198,31 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border/40 px-4 sm:px-6 h-12 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          {p.icon}
-          <h1 className="text-sm font-semibold tracking-tight">{p.title}</h1>
+          <span className="shrink-0">{p.icon}</span>
+          <h1 className="text-sm font-semibold tracking-tight truncate">{p.title}</h1>
           <span className="text-xs text-muted-foreground">{p.rows.length}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {p.headerExtra}
           {p.canCreate && (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}>
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)} aria-label="Importar CSV" title="Importar CSV">
               <Upload size={14} /> <span className="hidden sm:inline">Importar</span>
             </Button>
           )}
           {p.canExport && (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={exportCsv}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={exportCsv}
+              aria-label="Exportar CSV"
+              title={selected.size ? `Exportar ${selected.size} seleccionados` : "Exportar CSV"}
+            >
               <Download size={14} /> <span className="hidden sm:inline">Exportar</span>
             </Button>
           )}
           {p.canCreate && p.onCreate && (
-            <Button size="sm" onClick={p.onCreate} className="gap-1.5 bg-[#2f6bff] hover:bg-[#1a55e8] text-white">
+            <Button size="sm" onClick={p.onCreate} aria-label={p.createLabel ?? "Nuevo"} className="gap-1.5 bg-[#2f6bff] hover:bg-[#1a55e8] text-white">
               <Plus size={15} /> <span className="hidden sm:inline">{p.createLabel ?? "Nuevo"}</span>
             </Button>
           )}
@@ -366,7 +377,7 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
                       <button
                         type="button"
                         onClick={() => toggleSort(c.key)}
-                        className={cn("flex items-center gap-1.5 w-full hover:text-foreground", c.align === "right" && "justify-end")}
+                        className={cn("group flex items-center gap-1.5 w-full hover:text-foreground", c.align === "right" && "justify-end")}
                       >
                         {c.icon}
                         <span className="truncate">{c.label}</span>
@@ -385,8 +396,15 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
                 {processed.map((row) => (
                   <tr
                     key={row.id}
+                    tabIndex={0}
                     onClick={() => router.push(p.rowHref(row))}
-                    className={cn("group cursor-pointer", selected.has(row.id) ? "bg-[#2f6bff]/5" : "hover:bg-muted/30")}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && e.target === e.currentTarget) router.push(p.rowHref(row));
+                    }}
+                    className={cn(
+                      "group cursor-pointer outline-none focus-visible:bg-muted/40",
+                      selected.has(row.id) ? "bg-[#2f6bff]/5" : "hover:bg-muted/30"
+                    )}
                   >
                     <td
                       className="sticky left-0 z-10 bg-background group-hover:bg-muted/30 border-b border-r border-border/40 px-3"
@@ -466,7 +484,7 @@ function ImportDialog({
     setBusy(false);
     if ("error" in res) return toast.error(res.error);
     toast.success(`${res.created} registros importados${res.skippedCount ? ` · ${res.skippedCount} filas omitidas` : ""}`);
-    res.skipped.forEach((s) => toast.warning(s));
+    [...res.skipped, ...(res.warnings ?? [])].forEach((s) => toast.warning(s));
     setParsed(null);
     onOpenChange(false);
     router.refresh();

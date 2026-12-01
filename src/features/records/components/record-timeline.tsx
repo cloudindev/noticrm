@@ -1,8 +1,9 @@
 import React from "react";
-import { format, formatDistanceToNow } from "date-fns";
-import { es } from "date-fns/locale";
+import Link from "next/link";
 import { ArrowRightLeft, CheckCircle2, CirclePlus, Link2, ListTodo, Mail, Pencil, StickyNote, Receipt } from "lucide-react";
 import type { ActivityDTO } from "@/lib/queries";
+import { entityPath, isEntityTypeClient } from "@/lib/crm-client";
+import { TimeAgo } from "./client-only";
 
 const ICONS: Record<string, { icon: React.ReactNode; cls: string }> = {
   CREATED: { icon: <CirclePlus size={13} />, cls: "bg-blue-100 text-blue-600" },
@@ -16,7 +17,16 @@ const ICONS: Record<string, { icon: React.ReactNode; cls: string }> = {
   INVOICE: { icon: <Receipt size={12} />, cls: "bg-emerald-100 text-emerald-700" },
 };
 
-export function RecordTimeline({ activities, emptyText = "Sin actividad todavía." }: { activities: ActivityDTO[]; emptyText?: string }) {
+export function RecordTimeline({
+  activities,
+  emptyText = "Sin actividad todavía.",
+  recordLinks,
+}: {
+  activities: ActivityDTO[];
+  emptyText?: string;
+  /** Cross-record feeds (home): names keyed by "TYPE:id", shown as a link after each entry. */
+  recordLinks?: { tenantSlug: string; names: Record<string, string> };
+}) {
   if (activities.length === 0) {
     return <p className="text-sm text-muted-foreground py-6 text-center">{emptyText}</p>;
   }
@@ -28,6 +38,7 @@ export function RecordTimeline({ activities, emptyText = "Sin actividad todavía
           a.data && typeof a.data === "object" && "preview" in (a.data as Record<string, unknown>)
             ? String((a.data as Record<string, unknown>).preview)
             : null;
+        const recordName = recordLinks?.names[`${a.entityType}:${a.entityId}`];
         return (
           <li key={a.id} className="relative flex gap-3 pl-0">
             <span className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-4 ring-background ${meta.cls}`}>
@@ -36,14 +47,17 @@ export function RecordTimeline({ activities, emptyText = "Sin actividad todavía
             <div className="min-w-0 pt-0.5">
               <p className="text-[13px] leading-snug">
                 <span className="font-semibold">{a.actorName ?? "Sistema"}</span> <span className="text-foreground/90">{a.summary}</span>
+                {recordName && isEntityTypeClient(a.entityType) && (
+                  <>
+                    {" · "}
+                    <Link href={entityPath(recordLinks!.tenantSlug, a.entityType, a.entityId)} className="font-medium text-[#2f6bff] hover:underline">
+                      {recordName}
+                    </Link>
+                  </>
+                )}
               </p>
               {preview && <p className="mt-1 text-xs text-muted-foreground line-clamp-2 border-l-2 border-border pl-2">{preview}</p>}
-              <time
-                className="text-[11px] text-muted-foreground"
-                title={format(new Date(a.createdAt), "d MMM yyyy, HH:mm", { locale: es })}
-              >
-                {formatDistanceToNow(new Date(a.createdAt), { addSuffix: true, locale: es })}
-              </time>
+              <TimeAgo iso={a.createdAt} className="text-[11px] text-muted-foreground" />
             </div>
           </li>
         );

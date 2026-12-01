@@ -1,44 +1,137 @@
-import React from 'react';
-import Link from 'next/link';
+import React from "react";
+import Link from "next/link";
+import { NotiLogo } from "@/features/auth/components/auth-ui";
+import { cn } from "@/lib/utils";
+import { MobileNav } from "./_components/mobile-nav";
+import { CONTACT_EMAIL, Container, primaryLink, textLink } from "./_components/ui";
 
-export default function MarketingLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+const NAV = [
+  { href: "#producto", label: "Producto" },
+  { href: "#ia", label: "IA" },
+  { href: "#facturacion", label: "Facturación" },
+  { href: "#firma", label: "Firma electrónica" },
+  { href: "#precios", label: "Precios" },
+  { href: "#faq", label: "Preguntas" },
+];
+
+const FOOTER_PRODUCT = [
+  { href: "#producto", label: "Funcionalidades" },
+  { href: "#ia", label: "Asistente de IA" },
+  { href: "#facturacion", label: "Facturación" },
+  { href: "#firma", label: "Firma electrónica" },
+  { href: "#modulos", label: "Módulos" },
+  { href: "#precios", label: "Precios" },
+];
+
+export default function MarketingLayout({ children }: { children: React.ReactNode }) {
+  const year = new Date().getFullYear();
+
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-50 flex h-16 w-full items-center justify-between border-b border-border/10 bg-white/80 px-8 backdrop-blur-md">
-        <div className="flex items-center gap-10">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="text-xl font-bold tracking-tight text-black">NotiCRM</span>
-          </Link>
-          <nav className="hidden md:flex gap-8 text-[13px] text-zinc-500 font-medium tracking-wide">
-            <Link href="#features" className="hover:text-black transition-colors">Funcionalidades</Link>
-            <Link href="#marketplace" className="hover:text-black transition-colors">Integraciones</Link>
-            <Link href="#pricing" className="hover:text-black transition-colors">Precios</Link>
+    <div className="flex min-h-svh flex-col bg-background">
+      <a
+        href="#contenido"
+        className="sr-only z-[60] rounded-md bg-foreground px-3 py-2 text-[13px] font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Saltar al contenido
+      </a>
+
+      <header className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
+        <Container className="relative flex h-14 items-center gap-6">
+          <NotiLogo />
+          <nav aria-label="Principal" className="hidden md:block">
+            <ul className="flex items-center gap-0.5">
+              {NAV.map((l) => (
+                <li key={l.href}>
+                  <a
+                    href={l.href}
+                    className={cn(textLink, "rounded-md px-2.5 py-1.5 text-[13.5px] text-muted-foreground lg:px-3")}
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </nav>
-        </div>
-        <div className="flex items-center gap-6">
-          <Link href="/login" className="text-[13px] font-medium text-zinc-500 hover:text-black transition-colors">
-            Iniciar sesión
-          </Link>
-          <Link 
-            href="/register" 
-            className="bg-black px-5 py-2.5 text-[13px] font-medium text-white shadow-sm transition hover:bg-black/90 tracking-wide"
-          >
-            Empezar gratis
-          </Link>
-        </div>
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              href="/login"
+              className={cn(textLink, "hidden rounded-md px-3 py-1.5 text-[13.5px] font-medium text-muted-foreground md:inline-flex")}
+            >
+              Iniciar sesión
+            </Link>
+            <Link href="/register" className={cn(primaryLink, "h-9 px-3.5 text-[13.5px]")}>
+              Empieza gratis
+            </Link>
+            <MobileNav links={NAV} />
+          </div>
+        </Container>
       </header>
-      
-      <main className="flex-1">
+
+      <main id="contenido" className="flex-1">
         {children}
       </main>
 
-      <footer className="border-t border-border/40 py-12">
-        <div className="container mx-auto px-6 text-center text-sm text-muted-foreground">
-          <p>© {new Date().getFullYear()} noticrm. Todos los derechos reservados.</p>
+      <footer className="border-t border-border bg-[#f7f8fa] dark:bg-muted/20">
+        <Container className="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div className="max-w-[300px]">
+            <NotiLogo />
+            <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
+              El CRM para equipos B2B en España: ventas, presupuestos, facturas y firma electrónica en un solo lugar.
+            </p>
+          </div>
+          <nav aria-label="Producto">
+            <h2 className="text-[13px] font-semibold text-foreground">Producto</h2>
+            <ul className="mt-3 space-y-2 text-[13.5px] text-muted-foreground">
+              {FOOTER_PRODUCT.map((l) => (
+                <li key={l.href}>
+                  <a href={l.href} className={textLink}>
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label="Cuenta">
+            <h2 className="text-[13px] font-semibold text-foreground">Cuenta</h2>
+            <ul className="mt-3 space-y-2 text-[13.5px] text-muted-foreground">
+              <li>
+                <Link href="/register" className={textLink}>
+                  Crear cuenta
+                </Link>
+              </li>
+              <li>
+                <Link href="/login" className={textLink}>
+                  Iniciar sesión
+                </Link>
+              </li>
+            </ul>
+          </nav>
+          <div>
+            <h2 className="text-[13px] font-semibold text-foreground">Contacto y legal</h2>
+            <ul className="mt-3 space-y-2 text-[13.5px] text-muted-foreground">
+              <li>
+                <a href={`mailto:${CONTACT_EMAIL}`} className={textLink}>
+                  {CONTACT_EMAIL}
+                </a>
+              </li>
+              <li>
+                <Link href="/terms" className={textLink}>
+                  Términos del servicio
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" className={textLink}>
+                  Política de privacidad
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </Container>
+        <div className="border-t border-border">
+          <Container className="flex flex-col gap-2 py-5 text-[12.5px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+            <span>© {year} NotiCRM. Todos los derechos reservados.</span>
+            <span>Datos alojados en la Unión Europea</span>
+          </Container>
         </div>
       </footer>
     </div>

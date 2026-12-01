@@ -248,7 +248,7 @@ export function InlineTaskCreator({ tenantSlug, members, currentUserId, defaultR
       </div>
 
       {/* Footer / Toolbar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-border/40 overflow-x-auto hide-scrollbar">
+      <div className="flex items-center justify-between px-4 py-3 bg-background border-t border-border/40 overflow-x-auto hide-scrollbar">
         {/* Left Side Selectors */}
         <div className="flex items-center gap-1.5 shrink-0">
           <Popover>
@@ -269,7 +269,7 @@ export function InlineTaskCreator({ tenantSlug, members, currentUserId, defaultR
                     <Coffee size={13} className="text-[#ff9800]" /> Mañana
                   </Button>
                   <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white" onClick={() => setDate(nextFriday(new Date()))}>
-                    <Clock size={13} className="text-muted-foreground" /> Este fin de semana
+                    <Clock size={13} className="text-muted-foreground" /> Este viernes
                   </Button>
                   <Button variant="ghost" size="sm" className="justify-start gap-2 h-7 text-xs font-medium px-2 hover:bg-white" onClick={() => setDate(nextMonday(new Date()))}>
                     <CalendarDays size={13} className="text-muted-foreground" /> Próxima semana

@@ -4,10 +4,8 @@ import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
 import { Calendar, MessageSquare, User } from "lucide-react";
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
 import { CompanyLogo } from "@/features/companies/components/companies-client";
-import { compactMoney, formatMoney } from "@/lib/crm-client";
+import { compactMoney, formatDay, formatMoney } from "@/lib/crm-client";
 import { LEAD_STAGES } from "../constants";
 import type { LeadRow } from "./leads-client";
 
@@ -17,15 +15,17 @@ interface BoardViewProps {
   leads: LeadRow[];
   onDragEnd: (result: DropResult) => void;
   tenantSlug: string;
+  /** Members without edit rights can browse the board but not drag cards between stages. */
+  canEdit?: boolean;
 }
 
-export function BoardView({ leads, onDragEnd, tenantSlug }: BoardViewProps) {
+export function BoardView({ leads, onDragEnd, tenantSlug, canEdit = true }: BoardViewProps) {
   // @hello-pangea/dnd must only render on the client.
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
   if (!mounted) return null;
 
   return (
-    <div className="h-full w-full overflow-x-auto overflow-y-hidden bg-muted/20 p-5 flex gap-4">
+    <div className="h-full w-full overflow-x-auto overflow-y-hidden bg-muted/20 p-3 sm:p-5 flex gap-3 sm:gap-4">
       <DragDropContext onDragEnd={onDragEnd}>
         {LEAD_STAGES.map((stage) => {
           const items = leads.filter((l) => l.status === stage.id);
@@ -50,7 +50,7 @@ export function BoardView({ leads, onDragEnd, tenantSlug }: BoardViewProps) {
                     className={`flex-1 overflow-y-auto rounded-xl p-1.5 transition-colors ${snapshot.isDraggingOver ? "bg-[#2f6bff]/5 ring-1 ring-[#2f6bff]/20" : ""}`}
                   >
                     {items.map((lead, index) => (
-                      <Draggable key={lead.id} draggableId={lead.id} index={index}>
+                      <Draggable key={lead.id} draggableId={lead.id} index={index} isDragDisabled={!canEdit}>
                         {(prov, snap) => (
                           <div ref={prov.innerRef} {...prov.draggableProps} {...prov.dragHandleProps} style={prov.draggableProps.style} className="mb-2">
                             <Link
@@ -74,7 +74,7 @@ export function BoardView({ leads, onDragEnd, tenantSlug }: BoardViewProps) {
                               <div className="flex items-center gap-3 text-[11px] text-muted-foreground mt-2">
                                 {lead.dueDate && (
                                   <span className="flex items-center gap-1">
-                                    <Calendar size={12} /> {format(new Date(lead.dueDate), "d MMM", { locale: es })}
+                                    <Calendar size={12} /> {formatDay(lead.dueDate, "d MMM")}
                                   </span>
                                 )}
                                 {lead.personName && (
@@ -90,7 +90,7 @@ export function BoardView({ leads, onDragEnd, tenantSlug }: BoardViewProps) {
                       </Draggable>
                     ))}
                     {provided.placeholder}
-                    {items.length === 0 && !snapshot.isDraggingOver && (
+                    {items.length === 0 && !snapshot.isDraggingOver && canEdit && (
                       <div className="text-[11px] text-muted-foreground/70 text-center py-6 border border-dashed border-border/60 rounded-xl">
                         Arrastra aquí
                       </div>

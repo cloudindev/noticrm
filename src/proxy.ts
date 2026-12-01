@@ -19,6 +19,11 @@ export default auth((req) => {
     pathname === "/invite" ||
     pathname === "/terms" ||
     pathname === "/privacy" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/robots.txt" ||
+    pathname.startsWith("/opengraph-image") ||
+    pathname.startsWith("/icon.svg") ||
+    pathname.startsWith("/fonts/") ||
     pathname === "/"
   ) {
     return NextResponse.next();

@@ -2,14 +2,13 @@
 
 import React, { useState } from "react";
 import { toast } from "sonner";
-import { formatDistanceToNow } from "date-fns";
-import { es } from "date-fns/locale";
 import { MoreHorizontal, Pencil, StickyNote, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { EntityType } from "@/lib/crm-client";
 import type { NoteDTO } from "@/lib/queries";
 import { createNote, deleteNote, updateNote } from "../actions";
+import { TimeAgo } from "./client-only";
 
 interface Props {
   tenantSlug: string;
@@ -99,11 +98,13 @@ export function RecordNotes({ tenantSlug, entityType, entityId, recordName, note
                   <div className="text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">{n.authorName ?? "Alguien"}</span>
                     {" · "}
-                    {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true, locale: es })}
+                    <TimeAgo iso={n.createdAt} />
                   </div>
                   {canManage && editingId !== n.id && (
                     <DropdownMenu>
-                      <DropdownMenuTrigger className="opacity-0 group-hover:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded hover:bg-muted text-muted-foreground">
+                      <DropdownMenuTrigger
+                        aria-label="Opciones de la nota"
+                        className="sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded hover:bg-muted text-muted-foreground">
                         <MoreHorizontal size={14} />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-36">

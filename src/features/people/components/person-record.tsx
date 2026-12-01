@@ -36,6 +36,12 @@ interface Props {
 
 export function PersonRecord(p: Props) {
   const [values, setValues] = useState<Record<string, unknown>>(p.person);
+  // Take fresh server data after a save revalidates the page (e.g. closedAt, probability, logo).
+  const [syncedPerson, setSyncedPerson] = useState(p.person);
+  if (p.person !== syncedPerson) {
+    setSyncedPerson(p.person);
+    setValues(p.person);
+  }
   const [leadOpen, setLeadOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const onChange = (field: string, value: unknown) => setValues((v) => ({ ...v, [field]: value }));
@@ -185,6 +191,8 @@ export function PersonRecord(p: Props) {
                 tasks={p.tasks}
                 members={p.members}
                 currentUserId={p.currentUserId}
+                canCreate={p.permissions.canCreate}
+                canDelete={p.permissions.canDelete}
               />
             ),
           },

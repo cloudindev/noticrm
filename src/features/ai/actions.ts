@@ -21,7 +21,7 @@ async function complete(provider: AiProvider, req: Parameters<typeof completeWit
 
 export async function sendChatMessage(tenantSlug: string, chatId: string | null, message: string) {
   try {
-    const ctx = await requireActionContext(tenantSlug, { write: true });
+    const ctx = await requireActionContext(tenantSlug, { write: true, personal: true });
     const text = message.trim();
     if (!text) return { error: "Escribe una pregunta" };
     const t = ctx.tenant;
@@ -82,7 +82,7 @@ export async function getChat(tenantSlug: string, chatId: string) {
 
 export async function deleteChat(tenantSlug: string, chatId: string) {
   try {
-    const ctx = await requireActionContext(tenantSlug, { write: true });
+    const ctx = await requireActionContext(tenantSlug, { write: true, personal: true });
     await prisma.aiChat.deleteMany({ where: { id: chatId, tenantId: ctx.tenant.id, userId: ctx.userId } });
     revalidateTenant(tenantSlug);
     return { success: true };

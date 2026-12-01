@@ -13,6 +13,7 @@ import {
   revalidateTenant,
   type EntityType,
 } from "@/lib/crm";
+import { parseAmount } from "@/lib/crm-client";
 import { FIELDS_BY_ENTITY, type FieldDef } from "./fields";
 import { isStage, stageLabel, stageProbability } from "@/features/leads/constants";
 
@@ -51,8 +52,8 @@ async function coerce(ctx: TenantContext, def: FieldDef, raw: unknown): Promise<
       return Math.round(n);
     }
     case "currency": {
-      const n = Number(str.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
-      if (!Number.isFinite(n) || n < 0) throw new ValidationError("Valor no válido");
+      const n = parseAmount(str);
+      if (n === null || n < 0) throw new ValidationError("Valor no válido");
       return n;
     }
     case "percent": {

@@ -8,7 +8,7 @@ import type { DropResult } from "@hello-pangea/dnd";
 import { Building2, Calendar, Clock, Euro, LayoutGrid, List, Percent, Tag, Target, User, Compass } from "lucide-react";
 import { RecordTable, type Column } from "@/features/records/components/record-table";
 import { CompanyLogo } from "@/features/companies/components/companies-client";
-import { formatMoney } from "@/lib/crm-client";
+import { formatDay, formatMoney } from "@/lib/crm-client";
 import type { Permissions } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
 import { updateLeadStage } from "../actions";
@@ -155,7 +155,7 @@ export function LeadsClient({ rows: initial, tenantSlug, permissions, companies,
       width: 140,
       filter: "none",
       value: (r) => r.dueDate?.slice(0, 10) ?? null,
-      render: (r) => (r.dueDate ? new Date(r.dueDate).toLocaleDateString("es-ES", { dateStyle: "medium" }) : "—"),
+      render: (r) => (r.dueDate ? formatDay(r.dueDate) : "—"),
     },
     { key: "source", label: "Origen", icon: <Compass size={13} />, width: 120, filter: "select", value: (r) => r.source },
     { key: "owner", label: "Responsable", icon: <User size={13} />, width: 150, filter: "select", value: (r) => r.owner },
@@ -175,12 +175,15 @@ export function LeadsClient({ rows: initial, tenantSlug, permissions, companies,
           key={id}
           type="button"
           onClick={() => changeView(id)}
+          aria-label={label}
+          aria-pressed={view === id}
+          title={label}
           className={cn(
-            "flex items-center gap-1.5 h-7 px-2.5 text-xs rounded-[5px]",
+            "flex items-center gap-1.5 h-7 px-2 sm:px-2.5 text-xs rounded-[5px]",
             view === id ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
           )}
         >
-          {icon} {label}
+          {icon} <span className="hidden sm:inline">{label}</span>
         </button>
       ))}
     </div>
@@ -207,9 +210,23 @@ export function LeadsClient({ rows: initial, tenantSlug, permissions, companies,
         canExport={permissions.canExport}
         exportName="oportunidades"
         headerExtra={viewToggle}
+        emptyState={
+          <div className="flex flex-col items-center justify-center py-24 text-center">
+            <div className="h-12 w-12 rounded-xl bg-[#f26522]/10 text-[#f26522] flex items-center justify-center mb-4">
+              <Target size={22} />
+            </div>
+            <h3 className="font-semibold">Aún no hay oportunidades</h3>
+            <p className="text-sm text-muted-foreground mt-1">Crea tu primera oportunidad o importa un CSV.</p>
+            {permissions.canCreate && (
+              <button type="button" onClick={() => setCreatorOpen(true)} className="mt-4 text-sm font-medium text-[#2f6bff] hover:underline">
+                Crear oportunidad
+              </button>
+            )}
+          </div>
+        }
         renderBody={
           view === "board"
-            ? (filtered) => <BoardView leads={filtered} onDragEnd={onDragEnd} tenantSlug={tenantSlug} />
+            ? (filtered) => <BoardView leads={filtered} onDragEnd={onDragEnd} tenantSlug={tenantSlug} canEdit={permissions.canEdit} />
             : view === "timeline"
               ? (filtered) => <TimelineView leads={filtered} tenantSlug={tenantSlug} />
               : undefined

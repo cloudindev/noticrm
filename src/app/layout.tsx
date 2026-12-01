@@ -7,8 +7,17 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
-  title: 'Noticrm | Modern B2B SaaS CRM',
-  description: 'The minimalist AI CRM for High-Growth Teams',
+  metadataBase: new URL('https://www.noticrm.com'),
+  title: 'NotiCRM · CRM con IA para equipos B2B',
+  description:
+    'CRM para equipos B2B en España: empresas, contactos y oportunidades, asistente de IA, facturación y firma electrónica.',
+  applicationName: 'NotiCRM',
+  openGraph: {
+    type: 'website',
+    siteName: 'NotiCRM',
+    locale: 'es_ES',
+  },
+  twitter: { card: 'summary_large_image' },
 };
 
 export default function RootLayout({
@@ -17,7 +26,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="es" suppressHydrationWarning>
       <body
         className={clsx(
           'min-h-screen bg-background font-sans text-foreground antialiased',

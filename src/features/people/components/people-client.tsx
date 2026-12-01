@@ -123,6 +123,11 @@ export function PeopleClient({ rows, companies, tenantSlug, permissions }: Props
             </div>
             <h3 className="font-semibold">Aún no hay personas</h3>
             <p className="text-sm text-muted-foreground mt-1">Añade tus contactos o importa un CSV.</p>
+            {permissions.canCreate && (
+              <button type="button" onClick={() => setCreatorOpen(true)} className="mt-4 text-sm font-medium text-[#2f6bff] hover:underline">
+                Crear persona
+              </button>
+            )}
           </div>
         }
       />

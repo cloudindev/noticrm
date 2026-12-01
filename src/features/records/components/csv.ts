@@ -41,7 +41,10 @@ export function parseCsv(text: string): { headers: string[]; rows: Record<string
 }
 
 const esc = (v: unknown) => {
-  const s = v === null || v === undefined ? "" : String(v);
+  let s = v === null || v === undefined ? "" : String(v);
+  // Neutralise spreadsheet formulas (=, +, -, @, tab, CR) like the server export route does;
+  // phone numbers such as "+34 600 000 000" are left untouched.
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !/^\+[\d\s().-]+$/.test(s)) s = `'${s}`;
   return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

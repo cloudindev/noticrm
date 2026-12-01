@@ -17,7 +17,7 @@ export const PLAN = {
     "CRM completo: empresas, personas y oportunidades",
     "Pipeline de ventas con vista kanban",
     "Tareas, notas e historial de actividad",
-    "Emails y sincronización de cuentas",
+    "Emails enviados y registrados en cada ficha",
     "IA integrada con Claude, ChatGPT o Gemini",
     "Facturación España: facturas y presupuestos",
     "Informes y paneles de ventas",

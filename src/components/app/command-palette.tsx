@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart2, CheckSquare, Home, Mail, Receipt, Settings, Search } from "lucide-react";
+import { BarChart2, Building2, CheckSquare, Home, Mail, Receipt, Settings, Search, Target, Users } from "lucide-react";
 import {
   Command,
   CommandDialog,
@@ -18,13 +18,19 @@ import { entityPath } from "@/lib/crm-client";
 const Ctx = createContext<{ open: () => void }>({ open: () => {} });
 export const useCommandPalette = () => useContext(Ctx);
 
+export type PaletteAccess = { companies: boolean; people: boolean; leads: boolean; tasks: boolean; admin: boolean };
+const FULL_ACCESS: PaletteAccess = { companies: true, people: true, leads: true, tasks: true, admin: true };
+
 export function CommandPaletteProvider({
   tenantSlug,
   billingEnabled,
+  access = FULL_ACCESS,
   children,
 }: {
   tenantSlug: string;
   billingEnabled: boolean;
+  /** Sections the member can open (same flags as the sidebar), so "Ir a" never links to a 404. */
+  access?: PaletteAccess;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -59,13 +65,16 @@ export function CommandPaletteProvider({
   );
 
   const nav = [
-    { label: "Inicio", href: `/${tenantSlug}/home`, icon: <Home size={14} /> },
-    { label: "Tareas", href: `/${tenantSlug}/tasks`, icon: <CheckSquare size={14} /> },
-    { label: "Correos", href: `/${tenantSlug}/emails`, icon: <Mail size={14} /> },
-    { label: "Informes", href: `/${tenantSlug}/reports`, icon: <BarChart2 size={14} /> },
-    ...(billingEnabled ? [{ label: "Facturación", href: `/${tenantSlug}/billing`, icon: <Receipt size={14} /> }] : []),
-    { label: "Ajustes", href: `/${tenantSlug}/settings/general`, icon: <Settings size={14} /> },
-  ];
+    { label: "Inicio", href: `/${tenantSlug}/home`, icon: <Home size={14} />, show: true },
+    { label: "Empresas", href: `/${tenantSlug}/companies`, icon: <Building2 size={14} />, show: access.companies },
+    { label: "Personas", href: `/${tenantSlug}/people`, icon: <Users size={14} />, show: access.people },
+    { label: "Oportunidades", href: `/${tenantSlug}/leads`, icon: <Target size={14} />, show: access.leads },
+    { label: "Tareas", href: `/${tenantSlug}/tasks`, icon: <CheckSquare size={14} />, show: access.tasks },
+    { label: "Correos", href: `/${tenantSlug}/emails`, icon: <Mail size={14} />, show: true },
+    { label: "Informes", href: `/${tenantSlug}/reports`, icon: <BarChart2 size={14} />, show: access.admin },
+    { label: "Facturación", href: `/${tenantSlug}/billing`, icon: <Receipt size={14} />, show: billingEnabled },
+    { label: "Ajustes", href: `/${tenantSlug}/settings/general`, icon: <Settings size={14} />, show: true },
+  ].filter((n) => n.show);
 
   const q = query.trim().toLowerCase();
   const navMatches = nav.filter((n) => !q || n.label.toLowerCase().includes(q));

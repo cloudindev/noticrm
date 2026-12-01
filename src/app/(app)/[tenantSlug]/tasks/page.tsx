@@ -1,10 +1,10 @@
 import React from "react";
 import { TasksClient } from "@/features/tasks/components/tasks-client";
-import { requirePageContext } from "@/lib/tenant";
+import { permissionsFor, requirePageContext } from "@/lib/tenant";
 import { getMembers, getTasks } from "@/lib/queries";
 
 export const metadata = {
-  title: "Tareas | Noticrm",
+  title: "Tareas | NotiCRM",
   description: "Gestiona tus tareas y seguimientos.",
 };
 
@@ -16,7 +16,7 @@ export default async function TasksPage({ params }: { params: Promise<{ tenantSl
 
   return (
     <div className="h-full w-full">
-      <TasksClient initialTasks={tasks} tenantSlug={tenantSlug} members={members} currentUserId={ctx.userId} />
+      <TasksClient initialTasks={tasks} tenantSlug={tenantSlug} members={members} currentUserId={ctx.userId} permissions={permissionsFor(ctx.membership)} />
     </div>
   );
 }

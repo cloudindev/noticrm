@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createCompany } from '../actions';
+import { COUNTRIES, provincesFor } from '@/lib/geo';
 import { toast } from 'sonner';
 
 /** Clearbit autocomplete hit. */
@@ -44,15 +45,6 @@ interface CompanyCreatorModalProps {
   tenantSlug: string;
   onSuccess?: () => void;
 }
-
-const PROVINCES = [
-  "Álava", "Albacete", "Alicante", "Almería", "Asturias", "Ávila", "Badajoz", "Barcelona", "Burgos", "Cáceres", 
-  "Cádiz", "Cantabria", "Castellón", "Ciudad Real", "Córdoba", "A Coruña", "Cuenca", "Girona", "Granada", 
-  "Guadalajara", "Gipuzkoa", "Huelva", "Huesca", "Illes Balears", "Jaén", "León", "Lleida", "Lugo", "Madrid", 
-  "Málaga", "Murcia", "Navarra", "Ourense", "Palencia", "Las Palmas", "Pontevedra", "La Rioja", "Salamanca", 
-  "Segovia", "Sevilla", "Soria", "Tarragona", "Santa Cruz de Tenerife", "Teruel", "Toledo", "Valencia", 
-  "Valladolid", "Zamora", "Zaragoza", "Ceuta", "Melilla"
-];
 
 export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess }: CompanyCreatorModalProps) {
   const [isCompany, setIsCompany] = useState(true);
@@ -334,26 +326,10 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                   <Input id="addressCity" name="addressCity" placeholder="Madrid" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="addressProvince">Provincia</Label>
-                  <Select name="addressProvince">
-                    <SelectTrigger>
-                      <SelectValue placeholder="Seleccione provincia" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PROVINCES.map(p => (
-                        <SelectItem key={p} value={p}>{p}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
                   <Label htmlFor="addressZip">Código Postal</Label>
                   <Input id="addressZip" name="addressZip" placeholder="28001" />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="addressCountry">País</Label>
-                  <Input id="addressCountry" name="addressCountry" defaultValue="España" readOnly className="bg-muted/50" />
-                </div>
+                <CountryProvinceFields countryName="addressCountry" provinceName="addressProvince" />
               </div>
             </div>
 
@@ -381,26 +357,10 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                     <Input id="opAddressCity" name="opAddressCity" />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="opAddressProvince">Provincia</Label>
-                    <Select name="opAddressProvince">
-                      <SelectTrigger>
-                        <SelectValue placeholder="Seleccione provincia" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {PROVINCES.map(p => (
-                          <SelectItem key={p} value={p}>{p}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
                     <Label htmlFor="opAddressZip">Código Postal</Label>
                     <Input id="opAddressZip" name="opAddressZip" />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="opAddressCountry">País</Label>
-                    <Input id="opAddressCountry" name="opAddressCountry" defaultValue="España" />
-                  </div>
+                  <CountryProvinceFields countryName="opAddressCountry" provinceName="opAddressProvince" />
                 </div>
               )}
             </div>
@@ -416,5 +376,45 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * País + Provincia: the province list follows the selected country. Lives inside the form, so the
+ * form's remount on close also resets the country back to España.
+ */
+function CountryProvinceFields({ countryName, provinceName }: { countryName: string; provinceName: string }) {
+  const [country, setCountry] = useState<string>("España");
+  const provinces = provincesFor(country);
+  return (
+    <>
+      <div className="space-y-1.5">
+        <Label htmlFor={countryName}>País</Label>
+        <Select name={countryName} value={country} onValueChange={(v) => v && setCountry(v)}>
+          <SelectTrigger id={countryName}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {COUNTRIES.map((c) => (
+              <SelectItem key={c} value={c}>{c}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={provinceName}>Provincia</Label>
+        {/* Keyed by country so switching country clears the previously chosen province. */}
+        <Select key={country} name={provinceName}>
+          <SelectTrigger id={provinceName}>
+            <SelectValue placeholder="Seleccione provincia" />
+          </SelectTrigger>
+          <SelectContent>
+            {provinces.map((p) => (
+              <SelectItem key={p} value={p}>{p}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </>
   );
 }

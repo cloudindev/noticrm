@@ -33,14 +33,16 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 
-import { createTask, updateTaskStatus, deleteTask } from '../actions';
+import { createTask, updateTaskStatus, deleteTask, updateTask } from '../actions';
 import { useTransition } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { endOfWeek, isBefore, isToday, startOfDay } from 'date-fns';
+import { addDays, endOfWeek, isBefore, isToday, nextMonday, startOfDay } from 'date-fns';
 import type { MemberItem, TaskDTO } from '@/lib/queries';
+import type { Permissions } from '@/lib/tenant';
 import { entityPath } from '@/lib/crm-client';
-import { dueLabel } from './task-utils';
+import { useHydrated } from '@/features/records/components/client-only';
+import { DueLabel } from './due-label';
 
 type TaskItem = TaskDTO;
 
@@ -49,7 +51,14 @@ interface TasksClientProps {
   tenantSlug: string;
   members: MemberItem[];
   currentUserId: string;
+  permissions: Permissions;
 }
+
+/** Due dates are stored at 12:00 UTC of the chosen calendar day (stable across timezones). */
+const dueIso = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 12)).toISOString();
+
+/** Columns: check · title · due · record · assignee · actions (record/assignee fold into the title below md). */
+const GRID = 'grid-cols-[20px_minmax(0,1fr)_auto_28px] md:grid-cols-[20px_minmax(0,1fr)_150px_180px_160px_40px]';
 
 const ActiveCheck = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -58,8 +67,10 @@ const ActiveCheck = () => (
   </svg>
 );
 
-export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }: TasksClientProps) {
+export function TasksClient({ initialTasks, tenantSlug, members, currentUserId, permissions }: TasksClientProps) {
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
+  // Date groups and "Hoy"/"Atrasada" depend on the viewer's clock: render the list after hydration.
+  const hydrated = useHydrated();
   const [isCreating, setIsCreating] = useState(false);
   const [, startTransition] = useTransition();
 
@@ -90,9 +101,33 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
     setFilters(filters.filter(f => f.id !== id));
   };
 
-  React.useEffect(() => {
+  // Resync the optimistic list when the server sends new tasks (adjust state during render).
+  const [syncedTasks, setSyncedTasks] = useState(initialTasks);
+  if (initialTasks !== syncedTasks) {
+    setSyncedTasks(initialTasks);
     setTasks(initialTasks);
-  }, [initialTasks]);
+  }
+
+  const patchTask = (task: TaskItem, patch: { dueDate?: string | null; assigneeId?: string | null }) => {
+    const member = patch.assigneeId !== undefined ? members.find((m) => m.id === patch.assigneeId) : undefined;
+    const next: TaskItem = {
+      ...task,
+      ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
+      ...(patch.assigneeId !== undefined
+        ? { assignee: member ? { id: member.id, name: member.name, initials: member.initials, avatar: member.avatar } : null }
+        : {}),
+    };
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? next : t)));
+    startTransition(async () => {
+      const result = await updateTask(tenantSlug, task.id, patch);
+      if ('error' in result) {
+        toast.error(result.error);
+        setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+      } else {
+        toast.success(patch.assigneeId !== undefined ? `Tarea asignada a ${member?.name ?? 'nadie'}` : 'Fecha actualizada');
+      }
+    });
+  };
 
   const toggleTask = (id: string, currentlyCompleted: boolean) => {
     setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: !currentlyCompleted } : t));
@@ -140,6 +175,8 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
   };
 
   const handleDeleteTask = (id: string) => {
+    const task = tasks.find((t) => t.id === id);
+    if (!task || !confirm(`¿Eliminar la tarea «${task.title}»?`)) return;
     const previousTasks = [...tasks];
     setTasks(prev => prev.filter(t => t.id !== id));
     
@@ -251,60 +288,123 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
     groupedTasks = [{ id: 'all', label: '', items: processed }]; // No grouping label
   }
 
-  const TaskRow = ({ task }: { task: TaskItem }) => {
-    const due = dueLabel(task.dueDate, task.completed);
+  const renderRow = (task: TaskItem) => {
+    const mine = task.assignee?.id === currentUserId;
+    const canDeleteTask = permissions.canDelete || mine;
+    const temp = task.id.startsWith('temp-');
+    const recordLink = task.record ? (
+      <Link href={entityPath(tenantSlug, task.record.type, task.record.id)} className="flex items-center gap-1.5 hover:text-foreground min-w-0">
+        <div className="flex bg-muted-foreground/10 text-muted-foreground p-[2px] rounded-[3px] shrink-0"><ArrowUpRight size={10} /></div>
+        <span className="truncate">{task.record.name}</span>
+      </Link>
+    ) : null;
     return (
-    <div 
-      className={`group grid grid-cols-[auto_1fr_150px_180px_160px_40px] gap-2 md:gap-4 items-center px-6 py-2.5 hover:bg-muted/30 transition-colors ${task.completed ? 'opacity-60' : ''}`}
+    <div
+      key={task.id}
+      className={`group grid ${GRID} gap-2 md:gap-4 items-center px-4 md:px-6 py-2.5 hover:bg-muted/30 transition-colors ${task.completed ? 'opacity-60' : ''}`}
     >
       <div className="w-[20px] flex justify-center">
         <Checkbox 
           checked={task.completed} 
           onCheckedChange={() => toggleTask(task.id, task.completed)}
-          disabled={task.id.startsWith('temp-')}
+          disabled={temp}
+          aria-label={task.completed ? 'Marcar como pendiente' : 'Marcar como completada'}
           className="rounded-full h-4 w-4 border-border/70 data-[state=checked]:bg-muted-foreground data-[state=checked]:border-foreground data-[state=checked]:text-background shadow-none" 
         />
       </div>
-      <div className={`text-[13px] truncate font-medium ${task.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
-        {task.title}
+      <div className="min-w-0">
+        <div className={`text-[13px] truncate font-medium ${task.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+          {task.title}
+        </div>
+        {/* Below md the record and assignee columns collapse into a second line. */}
+        <div className="md:hidden flex items-center gap-2 mt-0.5 text-xs text-muted-foreground min-w-0">
+          {recordLink}
+          <span className="shrink-0">{task.assignee ? (mine ? 'Tú' : task.assignee.name) : 'Sin asignar'}</span>
+        </div>
       </div>
-      <div className={`text-[13px] font-medium ${task.completed ? 'text-muted-foreground' : due.className}`}>
-        {due.label}
+      <DueLabel dueDate={task.dueDate} completed={task.completed} className="text-xs md:text-[13px] font-medium whitespace-nowrap" />
+      <div className="hidden md:block text-[13px] text-muted-foreground truncate">
+        {recordLink ?? <span className="text-muted-foreground/50">—</span>}
       </div>
-      <div className="text-[13px] text-muted-foreground truncate">
-        {task.record ? (
-          <Link href={entityPath(tenantSlug, task.record.type, task.record.id)} className="flex items-center gap-1.5 hover:text-foreground">
-            <div className="flex bg-muted-foreground/10 text-muted-foreground p-[2px] rounded-[3px]"><ArrowUpRight size={10} /></div>
-            <span className="truncate">{task.record.name}</span>
-          </Link>
-        ) : <span className="text-muted-foreground/50">—</span>}
-      </div>
-      <div className="flex flex-row items-center gap-2 min-w-0">
+      <div className="hidden md:flex flex-row items-center gap-2 min-w-0">
         {task.assignee ? (
         <div className="flex items-center gap-1.5 bg-muted/50 border border-border/50 px-1.5 py-0.5 rounded-full min-w-0">
           <Avatar className="h-[14px] w-[14px] rounded-full shrink-0">
             {task.assignee.avatar && <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />}
             <AvatarFallback className="text-[7px] bg-[#00a4ef] text-white font-bold">{task.assignee.initials}</AvatarFallback>
           </Avatar>
-          <span className="text-xs text-muted-foreground font-medium truncate pr-1">{task.assignee.id === currentUserId ? 'Tú' : task.assignee.name}</span>
+          <span className="text-xs text-muted-foreground font-medium truncate pr-1">{mine ? 'Tú' : task.assignee.name}</span>
         </div>
         ) : <span className="text-xs text-muted-foreground/60">Sin asignar</span>}
       </div>
-      <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex justify-end md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100 transition-opacity">
+        {!temp && (permissions.canEdit || canDeleteTask) && (
         <DropdownMenu>
-          <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 w-7 rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground outline-none border-0 ring-0 focus-visible:ring-0">
+          <DropdownMenuTrigger
+            aria-label="Acciones de la tarea"
+            className="inline-flex items-center justify-center h-7 w-7 rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground outline-none border-0 ring-0 focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
             <MoreHorizontal size={14} />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-[180px] p-1.5 rounded-xl border border-border/40 shadow-xl min-w-0 z-50">
-            <DropdownMenuItem 
-              onClick={() => handleDeleteTask(task.id)}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-red-600 focus:bg-red-500/10 focus:text-red-600 transition-colors"
-            >
-              <Trash2 size={15} />
-              <span className="font-medium">Eliminar tarea</span>
-            </DropdownMenuItem>
+          <DropdownMenuContent align="end" className="w-[200px] p-1.5 rounded-xl border border-border/40 shadow-xl min-w-0 z-50">
+            {permissions.canEdit && (
+              <>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="flex items-center gap-2 text-xs px-2 py-2 cursor-pointer font-medium rounded-md">
+                    <Calendar size={14} className="text-muted-foreground" /> Cambiar fecha
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuSubContent className="w-[180px]">
+                      {([
+                        ['Hoy', new Date()],
+                        ['Mañana', addDays(new Date(), 1)],
+                        ['Próxima semana', nextMonday(new Date())],
+                      ] as const).map(([label, d]) => (
+                        <DropdownMenuItem key={label} onClick={() => patchTask(task, { dueDate: dueIso(d) })} className="text-xs cursor-pointer font-medium">
+                          {label}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => patchTask(task, { dueDate: null })} className="text-xs cursor-pointer font-medium text-muted-foreground">
+                        Sin fecha
+                      </DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuSub>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="flex items-center gap-2 text-xs px-2 py-2 cursor-pointer font-medium rounded-md">
+                    <UserIcon size={14} className="text-muted-foreground" /> Reasignar
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuSubContent className="w-[220px] max-h-72 overflow-y-auto">
+                      {members.map((m) => (
+                        <DropdownMenuItem
+                          key={m.id}
+                          onClick={() => m.id !== task.assignee?.id && patchTask(task, { assigneeId: m.id })}
+                          className="flex justify-between text-xs cursor-pointer font-medium gap-2"
+                        >
+                          <span className="truncate">{m.id === currentUserId ? `${m.name} (tú)` : m.name}</span>
+                          {task.assignee?.id === m.id && <ActiveCheck />}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuSub>
+              </>
+            )}
+            {permissions.canEdit && canDeleteTask && <DropdownMenuSeparator />}
+            {canDeleteTask && (
+              <DropdownMenuItem
+                onClick={() => handleDeleteTask(task.id)}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-xs text-red-600 focus:bg-red-500/10 focus:text-red-600 transition-colors"
+              >
+                <Trash2 size={14} />
+                <span className="font-medium">Eliminar tarea</span>
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </div>
     </div>
     );
@@ -314,7 +414,7 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
     <div className="flex flex-col h-full bg-background">
       {/* Header & Toolbar */}
       <div className="flex flex-col shrink-0">
-        <div className="flex items-center justify-between border-b border-border/40 px-6 py-3">
+        <div className="flex items-center justify-between border-b border-border/40 px-4 md:px-6 py-3">
           <div className="flex items-center gap-2.5">
             <CheckSquare size={18} className="text-muted-foreground" />
             <h1 className="text-sm font-semibold tracking-tight">Tareas</h1>
@@ -322,15 +422,15 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
         </div>
 
         {/* Toolbar */}
-        <div className="flex items-center justify-between px-6 py-3 border-b border-border/20">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 px-4 md:px-6 py-3 border-b border-border/20 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
             
             {/* SORTING MENU (Attio Style) */}
             <DropdownMenu>
               <DropdownMenuTrigger nativeButton={false} render={
                 <div role="button" tabIndex={0} className="inline-flex cursor-pointer items-center justify-center h-8 gap-2 bg-muted/30 shadow-sm border border-border/60 text-xs text-muted-foreground font-medium rounded-md px-3 hover:bg-muted/50">
                   <ArrowDownUp size={14} />
-                  Ordenado por <span className="text-foreground font-medium flex items-center gap-1">
+                  <span className="hidden sm:inline">Ordenado por</span> <span className="text-foreground font-medium flex items-center gap-1">
                     {sortBy === "dueDate" ? "Fecha vencimiento" : sortBy === "assignee" ? "Asignado a" : "Fecha creación"}
                   </span>
                 </div>
@@ -396,7 +496,7 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
                     <DropdownMenu>
                       <DropdownMenuTrigger nativeButton={false} render={
                         <div role="button" tabIndex={0} className={`flex items-center px-2.5 h-full cursor-pointer hover:bg-muted/30 ${!f.operator ? "text-muted-foreground" : "text-foreground font-medium"}`}>
-                          {f.operator === "is" ? "es" : f.operator === "is_not" ? "no es" : "Select condition"}
+                          {f.operator === "is" ? "es" : f.operator === "is_not" ? "no es" : "condición…"}
                         </div>
                       } />
                       <DropdownMenuContent className="w-[140px] p-1.5" align="start">
@@ -420,12 +520,14 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
                     )}
 
                     {/* Remove Filter */}
-                    <div 
+                    <button
+                      type="button"
+                      aria-label="Quitar filtro"
                       className="flex items-center justify-center w-7 h-full border-l border-border/40 hover:bg-red-500/10 hover:text-red-600 text-muted-foreground cursor-pointer transition-colors"
                       onClick={() => removeFilter(f.id)}
                     >
                       <X size={13} />
-                    </div>
+                    </button>
                   </div>
                 ))}
                 
@@ -506,10 +608,12 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button size="sm" className="h-8 gap-1.5 shadow-sm bg-[#2f6bff] hover:bg-[#1a55e8] text-white rounded-md font-medium" onClick={() => setIsCreating(true)}>
-              <Plus size={16} />
-              Nueva tarea
-            </Button>
+            {permissions.canCreate && (
+              <Button size="sm" className="h-8 gap-1.5 shadow-sm bg-[#2f6bff] hover:bg-[#1a55e8] text-white rounded-md font-medium" onClick={() => setIsCreating(true)}>
+                <Plus size={16} />
+                Nueva tarea
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -517,12 +621,12 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
       {/* Main Table Area */}
       <div className="flex-1 overflow-auto bg-background">
         {/* Table Header */}
-        <div className="grid grid-cols-[auto_1fr_150px_180px_160px_40px] gap-2 md:gap-4 items-center px-6 py-2 border-b border-border/40 bg-muted/10 text-xs font-semibold text-muted-foreground sticky top-0 z-10">
+        <div className={`grid ${GRID} gap-2 md:gap-4 items-center px-4 md:px-6 py-2 border-b border-border/40 bg-muted/10 text-xs font-semibold text-muted-foreground sticky top-0 z-10`}>
           <div className="w-[20px]"></div>
-          <div>TAREA</div>
+          <div>Tarea</div>
           <div className="flex items-center gap-1.5"><Calendar size={12} /> Vencimiento</div>
-          <div className="flex items-center gap-1.5"><ArrowUpRight size={12} /> Registro</div>
-          <div className="flex items-center gap-1.5"><UserIcon size={12} /> Asignada a</div>
+          <div className="hidden md:flex items-center gap-1.5"><ArrowUpRight size={12} /> Registro</div>
+          <div className="hidden md:flex items-center gap-1.5"><UserIcon size={12} /> Asignada a</div>
           <div></div>
         </div>
 
@@ -542,19 +646,27 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
         {/* Task List */}
         <div className={`pb-12 ${isCreating ? 'opacity-40 pointer-events-none' : ''} transition-opacity duration-200 relative`}>
           
-          {groupedTasks.map((group, i) => (
+          {!hydrated && (
+            <div aria-busy="true" aria-label="Cargando tareas">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="flex h-11 items-center gap-4 border-b border-border/30 px-4 md:px-6">
+                  <div className="h-4 w-4 shrink-0 rounded-full bg-muted animate-pulse" />
+                  <div className="h-3.5 rounded bg-muted animate-pulse" style={{ width: `${160 + ((i * 41) % 140)}px` }} />
+                </div>
+              ))}
+            </div>
+          )}
+          {hydrated && groupedTasks.map((group, i) => (
             <React.Fragment key={group.id}>
               {group.label && (
-                <div className={`flex items-center gap-2 px-6 py-2.5 border-b border-border/30 bg-background sticky z-10 w-full ${i === 0 ? "top-[36px]" : "top-[36px] mt-2"}`}>
+                <div className={`flex items-center gap-2 px-4 md:px-6 py-2.5 border-b border-border/30 bg-background sticky z-10 w-full ${i === 0 ? "top-[36px]" : "top-[36px] mt-2"}`}>
                   <span className="text-[13px] font-semibold text-foreground">{group.label}</span>
                   <span className="flex items-center justify-center bg-muted border border-border/50 text-muted-foreground text-[10px] font-bold h-[18px] min-w-[18px] px-1 rounded-md">{group.items.length}</span>
                 </div>
               )}
               {group.items.length > 0 ? (
                 <div className="divide-y divide-border/40">
-                  {group.items.map(task => (
-                    <TaskRow key={task.id} task={task} />
-                  ))}
+                  {group.items.map(renderRow)}
                 </div>
               ) : (
                 <div className="px-6 py-4 text-xs text-muted-foreground italic">
@@ -564,9 +676,13 @@ export function TasksClient({ initialTasks, tenantSlug, members, currentUserId }
             </React.Fragment>
           ))}
           
-          {processed.length === 0 && !isCreating && (
+          {hydrated && processed.length === 0 && !isCreating && (
             <div className="p-12 text-center text-muted-foreground text-sm">
-              No hay tareas para mostrar. ¡Todo al día! 🎉
+              {tasks.length === 0
+                ? 'Aún no hay tareas. Crea la primera con «Nueva tarea».'
+                : filters.length > 0 || !showCompleted
+                  ? 'Ninguna tarea coincide con los filtros.'
+                  : 'No hay tareas para mostrar. ¡Todo al día! 🎉'}
             </div>
           )}
         </div>

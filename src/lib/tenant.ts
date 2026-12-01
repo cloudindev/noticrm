@@ -56,6 +56,8 @@ export type ActionOptions = {
   adminOnly?: boolean;
   /** Marks an action that writes workspace data without a create/edit/delete operation (notes, chats…). */
   write?: boolean;
+  /** A write that only touches the user's own data (AI chats): allowed for read-only members. */
+  personal?: boolean;
   /** Lets a write run even when the trial has expired (billing, removing seats). */
   allowExpired?: boolean;
 };
@@ -79,6 +81,7 @@ export async function requireActionContext(tenantSlug: string, opts: ActionOptio
   if (opts.section && !canAccess(m, opts.section)) throw new AccessError("No tienes acceso a esta sección");
   if (opts.operation && !can(m, opts.operation)) throw new AccessError("No tienes permiso para esta acción");
   const isWrite = opts.write || opts.adminOnly || (opts.operation && WRITE_OPERATIONS.includes(opts.operation));
+  if (opts.write && !opts.personal && m.role === "READ_ONLY") throw new AccessError("No tienes permiso para esta acción");
   if (isWrite && !opts.allowExpired && isReadOnlyWorkspace(ctx.tenant)) throw new AccessError(TRIAL_EXPIRED_MESSAGE);
   return ctx;
 }
