@@ -6,6 +6,8 @@ export const DF = {
   provider: "DocuFirma",
   tagline: "Firma electrónica avanzada con sello de tiempo cualificado, integrada en tus presupuestos.",
   notConfigured: "No configurado",
+  partnerUnavailable:
+    "DocuFirma todavía no tiene disponible la conexión para NotiCRM. Podrás activar la firma electrónica en cuanto esté lista; no tienes que hacer nada.",
   notConfiguredHelp:
     "La firma electrónica todavía no está disponible en este servidor (faltan las credenciales de partner de DocuFirma). Contacta con el soporte de NotiCRM.",
   adminOnly: "Solo los administradores del espacio de trabajo pueden gestionar este módulo.",

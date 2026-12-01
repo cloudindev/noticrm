@@ -59,7 +59,8 @@ export default async function DocuFirmaSettingsPage({
     try {
       packs = await listPacks();
     } catch (e) {
-      packsError = errMessage(e);
+      // The partner catalogue answering 404 means DocuFirma's partner API isn't live yet, not a user error.
+      packsError = isDocuFirmaError(e) && e.status === 404 ? DF.partnerUnavailable : errMessage(e);
     }
   }
 
