@@ -66,3 +66,21 @@ export const PROVINCES_BY_COUNTRY: Record<Country, string[]> = {
 
 export const provincesFor = (country: string | null | undefined): string[] =>
   PROVINCES_BY_COUNTRY[(country ?? "") as Country] ?? [];
+
+/** Spanish postal codes start with the province number (01 Álava … 52 Melilla). */
+const SPAIN_ZIP_PROVINCES = [
+  "Álava", "Albacete", "Alicante", "Almería", "Ávila", "Badajoz", "Illes Balears", "Barcelona", "Burgos", "Cáceres",
+  "Cádiz", "Castellón", "Ciudad Real", "Córdoba", "A Coruña", "Cuenca", "Girona", "Granada", "Guadalajara", "Gipuzkoa",
+  "Huelva", "Huesca", "Jaén", "León", "Lleida", "La Rioja", "Lugo", "Madrid", "Málaga", "Murcia",
+  "Navarra", "Ourense", "Asturias", "Palencia", "Las Palmas", "Pontevedra", "Salamanca", "Santa Cruz de Tenerife", "Cantabria", "Segovia",
+  "Sevilla", "Soria", "Tarragona", "Teruel", "Toledo", "Valencia", "Valladolid", "Bizkaia", "Zamora", "Zaragoza",
+  "Ceuta", "Melilla",
+];
+
+/** Province for a Spanish postal code ("33001" → "Asturias"), or null. */
+export function provinceFromZip(country: string | null | undefined, zip: string | null | undefined): string | null {
+  if ((country ?? "España") !== "España") return null;
+  const m = zip?.trim().match(/^(\d{2})\d{3}$/);
+  if (!m) return null;
+  return SPAIN_ZIP_PROVINCES[Number(m[1]) - 1] ?? null;
+}

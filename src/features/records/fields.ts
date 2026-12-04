@@ -13,6 +13,8 @@ export type FieldType =
   | "percent"
   | "date"
   | "select"
+  | "country"
+  | "province"
   | "company"
   | "person"
   | "user";
@@ -71,9 +73,10 @@ export const COMPANY_FIELDS: FieldDef[] = [
   { key: "taxId", label: "CIF / NIF", type: "text", group: "Fiscal" },
   { key: "address", label: "Dirección", type: "text", group: "Dirección" },
   { key: "addressCity", label: "Ciudad", type: "text", group: "Dirección" },
-  { key: "addressProvince", label: "Provincia", type: "text", group: "Dirección" },
+  // Province: a dropdown of the country's provinces (lib/geo), free text for other countries.
+  { key: "addressProvince", label: "Provincia", type: "province", group: "Dirección" },
   { key: "addressZip", label: "C.P.", type: "text", group: "Dirección" },
-  { key: "addressCountry", label: "País", type: "text", group: "Dirección" },
+  { key: "addressCountry", label: "País", type: "country", group: "Dirección" },
   { key: "iban", label: "IBAN", type: "text", group: "Banco" },
   { key: "bankName", label: "Banco", type: "text", group: "Banco" },
   { key: "bankOwner", label: "Titular", type: "text", group: "Banco" },

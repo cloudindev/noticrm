@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Check, ChevronDown, ExternalLink } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { entityPath, formatDay, formatMoney, type EntityType } from "@/lib/crm-client";
@@ -15,6 +15,7 @@ import { updateRecordField, type SearchHit } from "../actions";
 import { createCompany } from "@/features/companies/actions";
 import { createPerson } from "@/features/people/actions";
 import { EntityIcon, RecordPicker } from "./record-picker";
+import { COUNTRIES, provincesFor } from "@/lib/geo";
 
 export type RelationNames = Record<string, string>; // id -> display name
 
@@ -101,6 +102,7 @@ function useFieldSaver({ tenantSlug, entityType, recordId, values, onChange }: P
     }
     setValue(res.value ?? null);
     onChange?.(field, res.value ?? null);
+    for (const [k, v] of Object.entries(res.also ?? {})) onChange?.(k, v ?? null);
     return true;
   };
   return { value, save, saving };
@@ -124,6 +126,10 @@ function AttributeRow(props: Props & { def: FieldDef }) {
       <div className="min-w-0">
         {def.type === "select" ? (
           <SelectValue {...props} />
+        ) : def.type === "country" ? (
+          <ComboValue {...props} options={[...COUNTRIES]} allowCustom placeholder="Buscar o escribir país…" />
+        ) : def.type === "province" && provincesFor(props.values.addressCountry as string | null).length ? (
+          <ComboValue {...props} options={provincesFor(props.values.addressCountry as string | null)} placeholder="Buscar provincia…" />
         ) : def.type === "user" ? (
           <UserValue {...props} />
         ) : def.type === "company" || def.type === "person" ? (
@@ -290,6 +296,77 @@ function SelectValue(props: Props & { def: FieldDef }) {
             await save(v);
           }}
         />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const foldText = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/** Searchable list of plain-text options (country, the country's provinces); optionally any typed value. */
+function ComboValue(props: Props & { def: FieldDef; options: string[]; allowCustom?: boolean; placeholder?: string }) {
+  const { def, canEdit, options, allowCustom } = props;
+  const { value, save } = useFieldSaver(props, def.key);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const current = (value as string | null) ?? null;
+  const q = foldText(query);
+  const shown = q ? options.filter((o) => foldText(o).includes(q)) : options;
+  const custom = allowCustom && query.trim() && !options.some((o) => foldText(o) === q) ? query.trim() : null;
+  const pick = async (v: string | null) => {
+    setOpen(false);
+    setQuery("");
+    await save(v);
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setQuery("");
+      }}
+    >
+      <PopoverTrigger disabled={!canEdit} className={cn(valueBtnCls, "font-medium")}>
+        {current ? <span className="truncate">{current}</span> : <Empty canEdit={canEdit} />}
+        {canEdit && <ChevronDown size={12} className="ml-auto shrink-0 text-muted-foreground opacity-60" />}
+      </PopoverTrigger>
+      <PopoverContent className="w-[240px] p-0" align="start">
+        <Command shouldFilter={false}>
+          <CommandInput placeholder={props.placeholder ?? "Buscar…"} value={query} onValueChange={setQuery} className="h-9 text-xs" />
+          <CommandList className="max-h-[280px]">
+            {!shown.length && !custom && <CommandEmpty>Sin resultados.</CommandEmpty>}
+            <CommandGroup>
+              {current && !q && (
+                <CommandItem value="__clear" onSelect={() => pick(null)} className="text-xs text-muted-foreground cursor-pointer">
+                  Quitar
+                </CommandItem>
+              )}
+              {/* A value saved before the list existed (or typed by hand) stays visible and selected. */}
+              {current && !q && !options.includes(current) && (
+                <CommandItem value={`__current`} onSelect={() => setOpen(false)} className="text-xs cursor-pointer">
+                  <span className="truncate">{current}</span>
+                  <Check size={14} className="ml-auto" />
+                </CommandItem>
+              )}
+              {shown.map((o) => (
+                <CommandItem key={o} value={o} onSelect={() => pick(o)} className="text-xs cursor-pointer">
+                  <span className="truncate">{o}</span>
+                  {o === current && <Check size={14} className="ml-auto" />}
+                </CommandItem>
+              ))}
+              {custom && (
+                <CommandItem value="__custom" onSelect={() => pick(custom)} className="text-xs cursor-pointer text-primary">
+                  Usar «{custom}»
+                </CommandItem>
+              )}
+            </CommandGroup>
+          </CommandList>
+        </Command>
       </PopoverContent>
     </Popover>
   );

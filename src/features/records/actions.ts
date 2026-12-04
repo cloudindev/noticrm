@@ -14,6 +14,7 @@ import {
   type EntityType,
 } from "@/lib/crm";
 import { parseAmount } from "@/lib/crm-client";
+import { provinceFromZip, provincesFor } from "@/lib/geo";
 import { FIELDS_BY_ENTITY, type FieldDef } from "./fields";
 import { isStage, stageLabel, stageProbability } from "@/features/leads/constants";
 
@@ -33,6 +34,8 @@ async function coerce(ctx: TenantContext, def: FieldDef, raw: unknown): Promise<
     case "text":
     case "textarea":
     case "phone":
+    case "country":
+    case "province":
       return str.slice(0, def.type === "textarea" ? 20000 : 500);
     case "email":
       if (!EMAIL_RE.test(str)) throw new ValidationError("Email no válido");
@@ -124,7 +127,7 @@ export async function updateRecordField(
   id: string,
   field: string,
   rawValue: unknown
-): Promise<Result<{ value: unknown }>> {
+): Promise<Result<{ value: unknown; also?: Record<string, unknown> }>> {
   try {
     if (!isEntityType(entityType)) return { error: "Tipo de registro no válido" };
     const ctx = await requireActionContext(tenantSlug, { section: SECTION[entityType], operation: "edit" });
@@ -139,6 +142,21 @@ export async function updateRecordField(
 
     if (entityType === "COMPANY" && field === "website" && value && !(record as { logoUrl?: string | null }).logoUrl) {
       data.logoUrl = logoFromWebsite(String(value));
+    }
+
+    // Address: a new country drops a province that isn't one of its own; a Spanish postal code
+    // fills an empty province.
+    if (entityType === "COMPANY") {
+      const rec = record as { addressProvince?: string | null; addressCountry?: string | null; addressZip?: string | null };
+      if (field === "addressCountry" && rec.addressProvince) {
+        const list = provincesFor(value as string | null);
+        if (!list.includes(rec.addressProvince) && (list.length || provincesFor(rec.addressCountry).includes(rec.addressProvince)))
+          data.addressProvince = null;
+      }
+      if (field === "addressZip" && value && !rec.addressProvince) {
+        const province = provinceFromZip(rec.addressCountry, String(value));
+        if (province) data.addressProvince = province;
+      }
     }
 
     let activityType = "UPDATED";
@@ -170,7 +188,9 @@ export async function updateRecordField(
     });
 
     revalidateTenant(tenantSlug);
-    return { success: true, value: value instanceof Date ? value.toISOString() : value };
+    // Other fields this save changed too (e.g. the province after a country/postal code change).
+    const also = "addressProvince" in data && field !== "addressProvince" ? { addressProvince: data.addressProvince } : undefined;
+    return { success: true, value: value instanceof Date ? value.toISOString() : value, ...(also ? { also } : {}) };
   } catch (err) {
     if (err instanceof ValidationError) return { error: err.message };
     return actionError(err, "No se pudo guardar el cambio");
