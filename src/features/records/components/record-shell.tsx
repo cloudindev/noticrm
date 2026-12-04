@@ -24,6 +24,8 @@ interface Props {
   tabs: RecordTab[];
   sidebar: React.ReactNode;
   actions?: React.ReactNode;
+  /** Shown at the right end of the title row (e.g. previous/next record arrows). */
+  titleAside?: React.ReactNode;
   canDelete: boolean;
 }
 
@@ -93,10 +95,11 @@ export function RecordShell(props: Props) {
           <div className="px-4 sm:px-8 pt-5 sm:pt-7 pb-0">
             <div className="flex items-center gap-4">
               {props.avatar}
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h1 className="text-xl sm:text-2xl font-semibold tracking-tight truncate">{props.title}</h1>
                 {props.subtitle && <div className="text-sm text-muted-foreground mt-0.5 min-w-0">{props.subtitle}</div>}
               </div>
+              {props.titleAside}
             </div>
             <div className="flex items-center gap-1 mt-6 border-b border-border/40 overflow-x-auto">
               {tabs.map((t) => (

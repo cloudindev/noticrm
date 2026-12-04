@@ -30,6 +30,7 @@ import type { EntityType } from "@/lib/crm-client";
 import { deleteRecord } from "../actions";
 import { importRecords } from "../import-actions";
 import { downloadFile, parseCsv, toCsv } from "./csv";
+import { rememberListOrder } from "./record-nav";
 
 export type Column<R> = {
   key: string;
@@ -161,6 +162,12 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
     }
     return rows;
   }, [p.rows, p.columns, query, filters, sort, colByKey]);
+
+  // The record page's previous/next arrows follow the list as shown (sorted and filtered).
+  const openRow = (row: R) => {
+    rememberListOrder(p.tenantSlug, p.entityType, processed.map((r) => r.id));
+    router.push(p.rowHref(row));
+  };
 
   const toggleSort = (key: string) =>
     setSort((s) => (!s || s.key !== key ? { key, dir: "asc" } : s.dir === "asc" ? { key, dir: "desc" } : null));
@@ -420,9 +427,9 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
                   <tr
                     key={row.id}
                     tabIndex={0}
-                    onClick={() => router.push(p.rowHref(row))}
+                    onClick={() => openRow(row)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && e.target === e.currentTarget) router.push(p.rowHref(row));
+                      if (e.key === "Enter" && e.target === e.currentTarget) openRow(row);
                     }}
                     className={cn(
                       "group cursor-pointer outline-none focus-visible:bg-muted/40",

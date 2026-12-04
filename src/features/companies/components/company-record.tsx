@@ -19,6 +19,7 @@ import { LeadCreatorModal } from "@/features/leads/components/lead-creator-modal
 import { categoryTree, type CategoryDTO } from "../categories";
 import { CategoryChips, CompanyCategoriesValue } from "./company-categories";
 import { valueBtnCls } from "@/features/records/components/record-attributes";
+import { RecordNav } from "@/features/records/components/record-nav";
 import { cn } from "@/lib/utils";
 
 type Company = Record<string, unknown> & { id: string; name: string; logoUrl: string | null; website: string | null };
@@ -38,6 +39,8 @@ interface Props {
   /** Workspace company types/subtypes and the ones this company has. */
   categories: CategoryDTO[];
   categoryIds: string[];
+  /** Neighbours in the default list order, used when the user did not come from the list. */
+  nav: { prevId: string | null; nextId: string | null; index: number; total: number };
 }
 
 export function CompanyRecord(p: Props) {
@@ -178,6 +181,16 @@ export function CompanyRecord(p: Props) {
               <Building2 size={22} />
             )}
           </div>
+        }
+        titleAside={
+          <RecordNav
+            tenantSlug={p.tenantSlug}
+            entityType="COMPANY"
+            recordId={p.company.id}
+            hrefFor={(id) => `/${p.tenantSlug}/companies/${id}`}
+            fallback={p.nav}
+            noun="empresa"
+          />
         }
         backHref={`/${p.tenantSlug}/companies`}
         backLabel="Empresas"

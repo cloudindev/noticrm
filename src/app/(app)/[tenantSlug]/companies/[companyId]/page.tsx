@@ -23,7 +23,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
   });
   if (!company) notFound();
 
-  const [members, notes, tasks, activities, categories] = await Promise.all([
+  const [members, notes, tasks, activities, categories, order] = await Promise.all([
     getMembers(ctx.tenant.id),
     getNotes(ctx.tenant.id, "COMPANY", company.id),
     getTasks(ctx.tenant.id, { relatedEntityType: "COMPANY", relatedEntityId: company.id }),
@@ -35,7 +35,11 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
       ],
     }),
     getCompanyCategories(ctx.tenant.id),
+    // Same default order as the companies list, for the previous/next arrows.
+    prisma.company.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
   ]);
+  const at = order.findIndex((c) => c.id === company.id);
+  const nav = { prevId: order[at - 1]?.id ?? null, nextId: order[at + 1]?.id ?? null, index: Math.max(at, 0), total: order.length };
 
   const { people, leads, categories: companyCategories, ...fields } = company;
 
@@ -60,6 +64,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
       permissions={permissionsFor(ctx.membership)}
       categories={categories}
       categoryIds={companyCategories.map((c) => c.id)}
+      nav={nav}
       extraTabs={
         billing
           ? [
