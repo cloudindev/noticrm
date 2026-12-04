@@ -116,6 +116,9 @@ model Tenant {
   // Web forms module (Contact Form 7 → leads)
   webForms WebFormEndpoint[]
 
+  // Company types (Cliente, Proveedor…) and their subtypes, configured per workspace
+  companyCategories CompanyCategory[]
+
   // Billing & Subscriptions
   stripeCustomerId       String?   @unique
   stripeSubscriptionId   String?   @unique
@@ -302,6 +305,9 @@ model Company {
   leads    Lead[]
   emails   EmailActivity[]
   invoices Invoice[]
+
+  // Types/subtypes (a subtype always comes with its parent type)
+  categories CompanyCategory[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -778,4 +784,26 @@ model WebFormEndpoint {
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, provider])
+}
+
+/// Company type (parentId null, e.g. "Cliente") or subtype (e.g. "Arquitectos" under "Cliente"). Two levels max.
+model CompanyCategory {
+  id       String  @id @default(cuid())
+  tenantId String
+  parentId String?
+  name     String
+  /// Palette key (see src/features/companies/categories.ts); subtypes use their parent's.
+  color    String  @default("gray")
+  position Int     @default(0)
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  parent    CompanyCategory?  @relation("CompanyCategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  CompanyCategory[] @relation("CompanyCategoryTree")
+  companies Company[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([parentId])
 }

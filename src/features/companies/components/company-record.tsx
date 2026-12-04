@@ -16,6 +16,10 @@ import type { Permissions } from "@/lib/tenant";
 import { Button } from "@/components/ui/button";
 import { PersonCreatorModal } from "@/features/people/components/person-creator-modal";
 import { LeadCreatorModal } from "@/features/leads/components/lead-creator-modal";
+import { categoryTree, type CategoryDTO } from "../categories";
+import { CategoryChips, CompanyCategoriesValue } from "./company-categories";
+import { valueBtnCls } from "@/features/records/components/record-attributes";
+import { cn } from "@/lib/utils";
 
 type Company = Record<string, unknown> & { id: string; name: string; logoUrl: string | null; website: string | null };
 
@@ -31,6 +35,9 @@ interface Props {
   currentUserId: string;
   permissions: Permissions;
   extraTabs?: { id: string; label: string; count?: number; content: React.ReactNode }[];
+  /** Workspace company types/subtypes and the ones this company has. */
+  categories: CategoryDTO[];
+  categoryIds: string[];
 }
 
 export function CompanyRecord(p: Props) {
@@ -50,6 +57,7 @@ export function CompanyRecord(p: Props) {
   const wonValue = p.leads.filter((l) => l.status === "WON").reduce((s, l) => s + (l.value ?? 0), 0);
   const pipelineValue = openLeads.reduce((s, l) => s + (l.value ?? 0), 0);
   const status = COMPANY_STATUS.find((s) => s.value === values.status)?.label;
+  const tree = categoryTree(p.categories);
   const attrProps = {
     tenantSlug: p.tenantSlug,
     entityType: "COMPANY" as const,
@@ -141,6 +149,7 @@ export function CompanyRecord(p: Props) {
         subtitle={
           <span className="flex items-center flex-wrap gap-x-3 gap-y-1">
             {status && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{status}</span>}
+            <CategoryChips tree={tree} ids={p.categoryIds} />
             {website && (
               <a href={website} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-foreground">
                 <Globe size={13} /> {website.replace(/^https?:\/\//, "")}
@@ -173,7 +182,29 @@ export function CompanyRecord(p: Props) {
         backHref={`/${p.tenantSlug}/companies`}
         backLabel="Empresas"
         canDelete={p.permissions.canDelete}
-        sidebar={<RecordAttributes {...attrProps} />}
+        sidebar={
+          <RecordAttributes
+            {...attrProps}
+            slots={[
+              {
+                key: "categories",
+                after: "status",
+                label: "Tipo",
+                content: (
+                  <CompanyCategoriesValue
+                    tenantSlug={p.tenantSlug}
+                    companyId={p.company.id}
+                    categories={p.categories}
+                    initialIds={p.categoryIds}
+                    canEdit={p.permissions.canEdit}
+                    manageHref={p.permissions.isAdmin ? `/${p.tenantSlug}/settings/company-types` : undefined}
+                    className={cn(valueBtnCls, "whitespace-normal h-auto")}
+                  />
+                ),
+              },
+            ]}
+          />
+        }
         tabs={[
           { id: "overview", label: "Resumen", content: overview },
           { id: "activity", label: "Actividad", count: p.activities.length, content: <RecordTimeline activities={p.activities} /> },

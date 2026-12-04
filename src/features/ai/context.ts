@@ -50,6 +50,16 @@ async function visibleRecordsWhere(ctx: TenantContext, scope: { ownerId?: string
   return { OR: await Promise.all(sections.map(async ([t]) => ({ entityType: t as string, entityId: { in: await idsFor(t) } }))) };
 }
 
+/** " · tipo: Cliente › Arquitectos, Proveedor" (subtypes carry their type's name). */
+function companyTypes(cats: { name: string; parentId: string | null; parent: { name: string } | null }[]) {
+  const subs = cats.filter((c) => c.parent);
+  const labels = [
+    ...subs.map((c) => `${c.parent!.name} › ${c.name}`),
+    ...cats.filter((c) => !c.parentId && !subs.some((s) => s.parent!.name === c.name)).map((c) => c.name),
+  ];
+  return labels.length ? ` · tipo: ${labels.join(", ")}` : "";
+}
+
 /** Builds a compact, permission-aware snapshot of the CRM for the assistant. */
 export async function buildCrmContext(ctx: TenantContext, question: string): Promise<string> {
   const tenantId = ctx.tenant.id;
@@ -115,8 +125,18 @@ export async function buildCrmContext(ctx: TenantContext, question: string): Pro
     const [companies, people, leads, notes] = await Promise.all([
       canAccess(m, "companies")
         ? prisma.company.findMany({
-            where: { tenantId, ...scope, OR: ors(["name", "legalName", "sector", "addressCity", "website", "notes"]) },
-            include: { _count: { select: { people: true, leads: true } } },
+            where: {
+              tenantId,
+              ...scope,
+              OR: [
+                ...ors(["name", "legalName", "sector", "addressCity", "website", "notes"]),
+                ...words.map((w) => ({ categories: { some: { name: { contains: w, mode: "insensitive" as const } } } })),
+              ],
+            },
+            include: {
+              _count: { select: { people: true, leads: true } },
+              categories: { select: { name: true, parentId: true, parent: { select: { name: true } } } },
+            },
             take: 8,
           })
         : [],
@@ -147,7 +167,7 @@ export async function buildCrmContext(ctx: TenantContext, question: string): Pro
           companies
             .map(
               (c) =>
-                `- ${c.name}${c.sector ? ` · ${c.sector}` : ""}${c.addressCity ? ` · ${c.addressCity}` : ""}${c.website ? ` · ${c.website}` : ""} · ${c._count.people} contactos · ${c._count.leads} oportunidades${c.notes ? `\n  Descripción: ${c.notes.slice(0, 400)}` : ""}`
+                `- ${c.name}${companyTypes(c.categories)}${c.sector ? ` · ${c.sector}` : ""}${c.addressCity ? ` · ${c.addressCity}` : ""}${c.website ? ` · ${c.website}` : ""} · ${c._count.people} contactos · ${c._count.leads} oportunidades${c.notes ? `\n  Descripción: ${c.notes.slice(0, 400)}` : ""}`
             )
             .join("\n")
       );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, Calendar, Globe, Hash, MapPin, Text, User, Users, Target, Euro, Tag, Factory } from "lucide-react";
 import { RecordTable, type Column } from "@/features/records/components/record-table";
@@ -8,6 +8,9 @@ import { COMPANY_STATUS } from "@/features/records/fields";
 import { formatMoney } from "@/lib/crm-client";
 import type { Permissions } from "@/lib/tenant";
 import { CompanyCreatorModal } from "./company-creator-modal";
+import { CategoryChips } from "./company-categories";
+import { categoryTree, selectionFilterValues, selectionLabel, type CategoryDTO } from "../categories";
+import { Shapes } from "lucide-react";
 
 export type CompanyRow = {
   id: string;
@@ -16,6 +19,7 @@ export type CompanyRow = {
   entityType: string;
   description: string | null;
   status: string;
+  categoryIds: string[];
   sector: string | null;
   website: string | null;
   country: string | null;
@@ -63,9 +67,20 @@ export function CompanyLogo({ name, logoUrl, size = 20 }: { name: string; logoUr
 
 const statusLabel = (s: string) => COMPANY_STATUS.find((x) => x.value === s)?.label ?? s;
 
-export function CompaniesClient({ rows, tenantSlug, permissions }: { rows: CompanyRow[]; tenantSlug: string; permissions: Permissions }) {
+export function CompaniesClient({
+  rows,
+  tenantSlug,
+  permissions,
+  categories,
+}: {
+  rows: CompanyRow[];
+  tenantSlug: string;
+  permissions: Permissions;
+  categories: CategoryDTO[];
+}) {
   const router = useRouter();
   const [creatorOpen, setCreatorOpen] = useState(false);
+  const tree = useMemo(() => categoryTree(categories), [categories]);
 
   const columns: Column<CompanyRow>[] = [
     {
@@ -80,6 +95,17 @@ export function CompaniesClient({ rows, tenantSlug, permissions }: { rows: Compa
           <span className="truncate">{r.name}</span>
         </span>
       ),
+    },
+    {
+      key: "categories",
+      label: "Tipo",
+      icon: <Shapes size={13} />,
+      width: 220,
+      filter: "select",
+      value: (r) => selectionLabel(tree, r.categoryIds) || null,
+      filterValues: (r) => selectionFilterValues(tree, r.categoryIds),
+      render: (r) =>
+        r.categoryIds.length ? <CategoryChips tree={tree} ids={r.categoryIds} className="flex-nowrap overflow-hidden" /> : <span className="text-muted-foreground/40">—</span>,
     },
     { key: "description", label: "Descripción", icon: <Text size={13} />, width: 300, value: (r) => r.description },
     {
@@ -169,6 +195,7 @@ export function CompaniesClient({ rows, tenantSlug, permissions }: { rows: Compa
         open={creatorOpen}
         onOpenChange={setCreatorOpen}
         tenantSlug={tenantSlug}
+        categories={categories}
         onSuccess={() => router.refresh()}
       />
     </>

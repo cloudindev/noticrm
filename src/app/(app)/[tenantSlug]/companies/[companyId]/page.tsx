@@ -7,6 +7,7 @@ import { personName } from "@/lib/crm";
 import { CompanyRecord } from "@/features/companies/components/company-record";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
+import { getCompanyCategories } from "@/features/companies/categories-server";
 
 export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string; companyId: string }> }) {
   const { tenantSlug, companyId } = await params;
@@ -17,11 +18,12 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
     include: {
       people: { orderBy: { createdAt: "desc" } },
       leads: { orderBy: { createdAt: "desc" } },
+      categories: { select: { id: true } },
     },
   });
   if (!company) notFound();
 
-  const [members, notes, tasks, activities] = await Promise.all([
+  const [members, notes, tasks, activities, categories] = await Promise.all([
     getMembers(ctx.tenant.id),
     getNotes(ctx.tenant.id, "COMPANY", company.id),
     getTasks(ctx.tenant.id, { relatedEntityType: "COMPANY", relatedEntityId: company.id }),
@@ -32,9 +34,10 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
         { entityType: "LEAD", entityId: { in: company.leads.map((l) => l.id) } },
       ],
     }),
+    getCompanyCategories(ctx.tenant.id),
   ]);
 
-  const { people, leads, ...fields } = company;
+  const { people, leads, categories: companyCategories, ...fields } = company;
 
   // Facturación module: invoices & quotes issued to this company.
   const billing = isBillingInstalled(ctx.tenant);
@@ -55,6 +58,8 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
       activities={activities}
       currentUserId={ctx.userId}
       permissions={permissionsFor(ctx.membership)}
+      categories={categories}
+      categoryIds={companyCategories.map((c) => c.id)}
       extraTabs={
         billing
           ? [

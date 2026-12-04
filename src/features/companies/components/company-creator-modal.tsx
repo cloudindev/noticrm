@@ -29,6 +29,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createCompany } from '../actions';
+import { categoryTree, toggleCategory, type CategoryDTO } from '../categories';
+import { CategoryChips, CategoryPicker } from './company-categories';
+import { ChevronDown } from 'lucide-react';
 import { COUNTRIES, provincesFor } from '@/lib/geo';
 import { toast } from 'sonner';
 
@@ -43,10 +46,13 @@ interface CompanyCreatorModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tenantSlug: string;
+  /** Workspace company types: shows the "Tipo" picker when there are any. */
+  categories?: CategoryDTO[];
   onSuccess?: () => void;
 }
 
-export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess }: CompanyCreatorModalProps) {
+export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, categories = [], onSuccess }: CompanyCreatorModalProps) {
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [isCompany, setIsCompany] = useState(true);
   const [useSameAddress, setUseSameAddress] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,6 +79,7 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
       setSuggestions([]);
       setShowSuggestions(false);
       setIsSubmitting(false);
+      setCategoryIds([]);
       setFormKey((k) => k + 1);
     }
   }
@@ -126,6 +133,7 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
     const formData = new FormData(e.currentTarget);
     formData.append('entityType', isCompany ? 'COMPANY' : 'INDIVIDUAL');
     formData.append('useSameAddress', useSameAddress ? 'true' : 'false');
+    formData.append('categoryIds', JSON.stringify(categoryIds));
     
     // Validate required fields
     if (isCompany) {
@@ -304,6 +312,27 @@ export function CompanyCreatorModal({ open, onOpenChange, tenantSlug, onSuccess 
                         onChange={(e) => setWebsiteVal(e.target.value)}
                       />
                     </div>
+                  </div>
+                )}
+                {categories.length > 0 && (
+                  <div className="space-y-1.5 md:col-span-2">
+                    <Label>Tipo</Label>
+                    <CategoryPicker
+                      categories={categories}
+                      value={categoryIds}
+                      onToggle={(id) => setCategoryIds((ids) => toggleCategory(categories, ids, id))}
+                      triggerClassName="flex min-h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-left text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      trigger={
+                        <>
+                          {categoryIds.length ? (
+                            <CategoryChips tree={categoryTree(categories)} ids={categoryIds} />
+                          ) : (
+                            <span className="text-muted-foreground">Cliente, Proveedor…</span>
+                          )}
+                          <ChevronDown size={14} className="ml-auto shrink-0 text-muted-foreground" />
+                        </>
+                      }
+                    />
                   </div>
                 )}
               </div>

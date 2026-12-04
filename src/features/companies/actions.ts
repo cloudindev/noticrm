@@ -4,6 +4,21 @@ import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { EMAIL_RE, clean, logActivity, logoFromWebsite, revalidateTenant } from "@/lib/crm";
 import { deleteRecord, updateRecordField } from "@/features/records/actions";
+import { normalizeSelection } from "./categories";
+import { getCompanyCategories } from "./categories-server";
+
+/** `categoryIds` form field (JSON array) → ids of this workspace's types, with each subtype's parent. */
+async function categoryIdsFrom(tenantId: string, raw: FormDataEntryValue | null) {
+  if (typeof raw !== "string" || !raw) return [];
+  let ids: unknown;
+  try {
+    ids = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(ids) || !ids.length) return [];
+  return normalizeSelection(await getCompanyCategories(tenantId), ids.slice(0, 200).map(String));
+}
 
 export async function createCompany(tenantSlug: string, formData: FormData) {
   try {
@@ -19,6 +34,7 @@ export async function createCompany(tenantSlug: string, formData: FormData) {
     const email = f("email");
     if (email && !EMAIL_RE.test(email)) return { error: "Email no válido" };
     const website = f("website");
+    const categoryIds = await categoryIdsFrom(ctx.tenant.id, formData.get("categoryIds"));
 
     const company = await prisma.company.create({
       data: {
@@ -48,6 +64,7 @@ export async function createCompany(tenantSlug: string, formData: FormData) {
         opAddressProvince: useSameAddress ? null : f("opAddressProvince"),
         opAddressZip: useSameAddress ? null : f("opAddressZip"),
         opAddressCountry: useSameAddress ? null : f("opAddressCountry"),
+        ...(categoryIds.length ? { categories: { connect: categoryIds.map((id) => ({ id })) } } : {}),
       },
     });
 

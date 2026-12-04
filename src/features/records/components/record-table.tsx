@@ -43,6 +43,8 @@ export type Column<R> = {
   hidden?: boolean;
   /** Filter UI: free text (contains) or select among distinct values. */
   filter?: "text" | "select" | "none";
+  /** Multi-valued column (e.g. company types): filters match any of these instead of `value`. */
+  filterValues?: (row: R) => string[];
 };
 
 type Filter = { id: string; key: string; op: "contains" | "is" | "is_not" | "empty" | "not_empty"; value: string };
@@ -102,6 +104,26 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
     for (const f of filters) {
       const col = colByKey[f.key];
       if (!col) continue;
+      if (col.filterValues) {
+        const values = col.filterValues;
+        rows = rows.filter((r) => {
+          const vs = values(r).map((v) => v.toLowerCase());
+          const needle = f.value.toLowerCase();
+          switch (f.op) {
+            case "empty":
+              return vs.length === 0;
+            case "not_empty":
+              return vs.length > 0;
+            case "is":
+              return !needle || vs.includes(needle);
+            case "is_not":
+              return !needle || !vs.includes(needle);
+            case "contains":
+              return !needle || vs.some((v) => v.includes(needle));
+          }
+        });
+        continue;
+      }
       rows = rows.filter((r) => {
         const raw = col.value(r);
         const v = raw === null || raw === undefined ? "" : String(raw).toLowerCase();
@@ -187,10 +209,11 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
   const filterableCols = p.columns.filter((c) => c.filter !== "none");
   const distinct = (key: string) => {
     const col = colByKey[key];
-    return [...new Set(p.rows.map((r) => col.value(r)).filter((v) => v !== null && v !== undefined && v !== ""))]
+    const all = col.filterValues ? p.rows.flatMap((r) => col.filterValues!(r)) : p.rows.map((r) => col.value(r));
+    return [...new Set(all.filter((v) => v !== null && v !== undefined && v !== ""))]
       .map(String)
       .sort((a, b) => a.localeCompare(b, "es"))
-      .slice(0, 50);
+      .slice(0, col.filterValues ? 200 : 50);
   };
 
   return (
@@ -447,7 +470,7 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
 }
 
 const IMPORT_HINTS: Record<EntityType, string> = {
-  COMPANY: "nombre, web, email, teléfono, sector, ciudad, país, cif, descripción…",
+  COMPANY: "nombre, tipo (p. ej. «Cliente / Arquitectos; Proveedor»), web, email, teléfono, sector, ciudad, país, cif, descripción…",
   PERSON: "nombre, apellidos, email, teléfono, cargo, empresa, ciudad, linkedin…",
   LEAD: "nombre, valor, fase, empresa, origen, cierre previsto, descripción…",
 };

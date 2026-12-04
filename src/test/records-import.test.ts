@@ -14,6 +14,13 @@ const db = vi.hoisted(() => {
         return { id: id("co") };
       }),
     },
+    companyCategory: {
+      findMany: vi.fn(async () => [
+        { id: "cli", name: "Cliente", color: "green", parentId: null, position: 0 },
+        { id: "tie", name: "Tiendas", color: "gray", parentId: "cli", position: 0 },
+        { id: "prov", name: "Proveedor", color: "blue", parentId: null, position: 1 },
+      ]),
+    },
     person: { create: vi.fn(async ({ data }: { data: Row }) => (created.person.push(data), { id: id("pe") })) },
     lead: { create: vi.fn(async ({ data }: { data: Row }) => (created.lead.push(data), { id: id("le") })) },
     activity: { create: vi.fn(async ({ data }: { data: Row }) => (created.activity.push(data), { id: id("ac") })) },
@@ -88,6 +95,19 @@ describe("previewImportMapping", () => {
 });
 
 describe("importRecords", () => {
+  it("assigns company types from a Tipo column and warns about unknown ones", async () => {
+    const res = await importRecords("acme", "COMPANY", [
+      { Nombre: "Tienda Sol", Tipo: "Cliente / Tiendas; Hoteles" },
+      { Nombre: "Fabricante X", Tipos: "proveedor" },
+      { Nombre: "Sin tipo" },
+    ]);
+    expect(res).toMatchObject({ success: true, created: 3 });
+    expect(db.created.company[0].categories).toEqual({ connect: [{ id: "tie" }, { id: "cli" }] });
+    expect(db.created.company[1].categories).toEqual({ connect: [{ id: "prov" }] });
+    expect(db.created.company[2].categories).toBeUndefined();
+    expect((res as { warnings: string[] }).warnings[0]).toContain("Hoteles");
+  });
+
   it("rejects invalid entity types before checking permissions", async () => {
     expect(await importRecords("acme", "INVOICE", [{ name: "x" }])).toEqual({ error: "Tipo de registro no válido" });
     expect(tenantMocks.requireActionContext).not.toHaveBeenCalled();

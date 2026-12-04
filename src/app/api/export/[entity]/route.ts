@@ -5,6 +5,8 @@ import { personName } from "@/lib/crm";
 import { can, canAccess, isAdmin, type Section } from "@/lib/tenant";
 import { stageLabel } from "@/features/leads/constants";
 import { COMPANY_STATUS } from "@/features/records/fields";
+import { categoryTree, selectionCsv } from "@/features/companies/categories";
+import { getCompanyCategories } from "@/features/companies/categories-server";
 
 const companyStatus = (v: string) => COMPANY_STATUS.find((s) => s.value === v)?.label ?? v;
 
@@ -57,15 +59,21 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ entity: str
   let csv: string;
 
   if (entity === "companies") {
-    const rows = await prisma.company.findMany({
-      where: { tenantId, ...scope },
-      orderBy: { name: "asc" },
-      include: { owner },
-    });
+    const [rows, categories] = await Promise.all([
+      prisma.company.findMany({
+        where: { tenantId, ...scope },
+        orderBy: { name: "asc" },
+        include: { owner, categories: { select: { id: true } } },
+      }),
+      getCompanyCategories(tenantId),
+    ]);
+    const tree = categoryTree(categories);
+    // Same "Cliente / Arquitectos; Proveedor" format the CSV import reads.
+    const types = (ids: string[]) => selectionCsv(tree, ids);
     csv = toCsv(
-      ["Nombre", "Razón social", "CIF", "Tipo", "Estado", "Web", "Email", "Teléfono", "Sector", "Forma jurídica", "Empleados", "Año fundación", "Dirección", "Ciudad", "Provincia", "C.P.", "País", "Responsable", "Descripción", "Creado"],
+      ["Nombre", "Tipos", "Razón social", "CIF", "Entidad", "Estado", "Web", "Email", "Teléfono", "Sector", "Forma jurídica", "Empleados", "Año fundación", "Dirección", "Ciudad", "Provincia", "C.P.", "País", "Responsable", "Descripción", "Creado"],
       rows.map((c) => [
-        c.name, c.legalName, c.taxId, c.entityType === "INDIVIDUAL" ? "Persona física" : "Empresa", companyStatus(c.status), c.website, c.email, c.phone,
+        c.name, types(c.categories.map((x) => x.id)), c.legalName, c.taxId, c.entityType === "INDIVIDUAL" ? "Persona física" : "Empresa", companyStatus(c.status), c.website, c.email, c.phone,
         c.sector, c.companyType, c.employeeCount, c.foundationYear, c.address, c.addressCity, c.addressProvince, c.addressZip,
         c.addressCountry, ownerLabel(c.owner), c.notes, c.createdAt,
       ])

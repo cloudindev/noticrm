@@ -34,7 +34,10 @@ interface Props {
   onChange?: (field: string, value: unknown) => void;
 }
 
-export function RecordAttributes(props: Props) {
+/** A custom row (not a FieldDef) shown right after the field `after`, e.g. company types. */
+export type AttributeSlot = { key: string; after: string; label: string; content: React.ReactNode };
+
+export function RecordAttributes({ slots = [], ...props }: Props & { slots?: AttributeSlot[] }) {
   const groups: { name: string; fields: FieldDef[] }[] = [];
   for (const f of props.fields.filter((f) => f.type !== "textarea")) {
     const g = f.group ?? "Detalles";
@@ -49,7 +52,19 @@ export function RecordAttributes(props: Props) {
           <h4 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{g.name}</h4>
           <div className="space-y-0.5">
             {g.fields.map((f) => (
-              <AttributeRow key={f.key} def={f} {...props} />
+              <React.Fragment key={f.key}>
+                <AttributeRow def={f} {...props} />
+                {slots
+                  .filter((s) => s.after === f.key)
+                  .map((s) => (
+                    <div key={s.key} className={rowCls}>
+                      <span className="text-muted-foreground truncate" title={s.label}>
+                        {s.label}
+                      </span>
+                      <div className="min-w-0">{s.content}</div>
+                    </div>
+                  ))}
+              </React.Fragment>
             ))}
           </div>
         </div>
@@ -92,7 +107,7 @@ function useFieldSaver({ tenantSlug, entityType, recordId, values, onChange }: P
 }
 
 const rowCls = "grid grid-cols-[118px_1fr] items-center min-h-[34px] gap-2 text-[13px]";
-const valueBtnCls =
+export const valueBtnCls =
   "w-full min-h-[30px] text-left px-2 -ml-2 rounded-md border border-transparent hover:border-border/70 hover:bg-muted/40 transition-colors flex items-center gap-1.5 truncate disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default";
 
 function Empty({ canEdit }: { canEdit: boolean }) {

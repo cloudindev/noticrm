@@ -6,6 +6,8 @@ import { actionError, requireActionContext } from "@/lib/tenant";
 import { EMAIL_RE, isEntityType, logActivity, logoFromWebsite, revalidateTenant } from "@/lib/crm";
 import { LEAD_STAGES } from "@/features/leads/constants";
 import { parseAmount } from "@/lib/crm-client";
+import { parseCategoryText } from "@/features/companies/categories";
+import { getCompanyCategories } from "@/features/companies/categories-server";
 
 const norm = (s: string) =>
   s
@@ -32,6 +34,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     employeeCount: ["employees", "empleados", "employeecount"],
     foundationYear: ["foundationyear", "founded", "fundacion", "anofundacion", "foundationdate"],
     notes: ["description", "descripcion", "notes", "notas"],
+    categories: ["tipo", "tipos", "categoria", "categorias", "tipodeempresa", "tiposdeempresa", "type", "types", "category", "categories"],
   },
   PERSON: {
     name: ["name", "nombre", "firstname", "first"],
@@ -104,6 +107,9 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
       return id;
     };
 
+    const categories = entityType === "COMPANY" ? await getCompanyCategories(ctx.tenant.id) : [];
+    const unknownTypes = new Set<string>();
+
     let created = 0;
     const skipped: string[] = [];
     // Rows imported with some data dropped (e.g. an invalid email): reported, but not skipped.
@@ -122,6 +128,8 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
       if (entityType === "COMPANY") {
         const website = r.website ? (/^https?:\/\//i.test(r.website) ? r.website : `https://${r.website}`) : null;
         const year = r.foundationYear ? parseInt(r.foundationYear.slice(0, 4), 10) : null;
+        const types = r.categories ? parseCategoryText(categories, r.categories) : { ids: [], unknown: [] };
+        types.unknown.forEach((u) => unknownTypes.add(u));
         const rec = await prisma.company.create({
           data: {
             tenantId: ctx.tenant.id,
@@ -142,6 +150,7 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
             employeeCount: r.employeeCount ?? null,
             foundationYear: year && Number.isFinite(year) ? year : null,
             notes: r.notes ?? null,
+            ...(types.ids.length ? { categories: { connect: types.ids.map((id) => ({ id })) } } : {}),
           },
         });
         await logActivity({ tenantId: ctx.tenant.id, entityType: "COMPANY", entityId: rec.id, type: "CREATED", actorId: ctx.userId, summary: "importó la empresa desde CSV" });
@@ -191,6 +200,11 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
         await logActivity({ tenantId: ctx.tenant.id, entityType: "LEAD", entityId: rec.id, type: "CREATED", actorId: ctx.userId, summary: "importó la oportunidad desde CSV" });
       }
       created++;
+    }
+
+    if (unknownTypes.size) {
+      const list = [...unknownTypes].slice(0, 8).join(", ");
+      warnings.unshift(`Tipos que no existen en Ajustes → Tipos de empresa (no se han asignado): ${list}${unknownTypes.size > 8 ? "…" : ""}`);
     }
 
     revalidateTenant(tenantSlug);
