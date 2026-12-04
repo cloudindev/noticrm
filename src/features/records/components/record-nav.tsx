@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EntityType } from "@/lib/crm-client";
+import { neighbours, type RecordNeighbours } from "../nav";
 
 /** sessionStorage key holding the ids of a list as last shown (sorted/filtered), set when a row is opened. */
 export const listOrderKey = (tenantSlug: string, entityType: EntityType) => `noticrm:list:${tenantSlug}:${entityType}`;
@@ -32,7 +33,7 @@ export function RecordNav({
   entityType: EntityType;
   recordId: string;
   hrefFor: (id: string) => string;
-  fallback: { prevId: string | null; nextId: string | null; index: number; total: number };
+  fallback: RecordNeighbours;
   noun?: string;
 }) {
   const key = listOrderKey(tenantSlug, entityType);
@@ -51,11 +52,7 @@ export function RecordNav({
     if (stored) {
       try {
         const ids: unknown = JSON.parse(stored);
-        if (Array.isArray(ids)) {
-          const i = ids.indexOf(recordId);
-          if (i >= 0)
-            return { prevId: (ids[i - 1] as string) ?? null, nextId: (ids[i + 1] as string) ?? null, index: i, total: ids.length };
-        }
+        if (Array.isArray(ids) && ids.includes(recordId)) return neighbours(ids.map(String), recordId);
       } catch {
         // Corrupt value: ignore.
       }

@@ -6,6 +6,7 @@ import { CompanyLogo } from "@/features/companies/components/companies-client";
 import { formatDay, formatMoney } from "@/lib/crm-client";
 import { OPEN_STAGES, stageColor, stageLabel } from "../constants";
 import type { LeadRow } from "./leads-client";
+import { rememberListOrder } from "@/features/records/components/record-nav";
 
 /** Forecast: open/won deals grouped by expected close month, with totals. */
 export function TimelineView({ leads, tenantSlug }: { leads: LeadRow[]; tenantSlug: string }) {
@@ -60,6 +61,7 @@ export function TimelineView({ leads, tenantSlug }: { leads: LeadRow[]; tenantSl
                   <Link
                     key={l.id}
                     href={`/${tenantSlug}/leads/${l.id}`}
+                    onClick={() => rememberListOrder(tenantSlug, "LEAD", sorted.map((x) => x.id))}
                     className="flex items-center gap-3 sm:gap-4 rounded-xl border border-border/50 px-3 sm:px-4 py-3 hover:bg-muted/30"
                   >
                     <span className="w-12 sm:w-16 shrink-0 text-xs text-muted-foreground">{l.dueDate ? formatDay(l.dueDate, "d MMM") : "—"}</span>

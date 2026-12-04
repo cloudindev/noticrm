@@ -20,6 +20,7 @@ import { categoryTree, type CategoryDTO } from "../categories";
 import { CategoryChips, CompanyCategoriesValue } from "./company-categories";
 import { valueBtnCls } from "@/features/records/components/record-attributes";
 import { RecordNav } from "@/features/records/components/record-nav";
+import type { RecordNeighbours } from "@/features/records/nav";
 import { cn } from "@/lib/utils";
 
 type Company = Record<string, unknown> & { id: string; name: string; logoUrl: string | null; website: string | null };
@@ -40,7 +41,7 @@ interface Props {
   categories: CategoryDTO[];
   categoryIds: string[];
   /** Neighbours in the default list order, used when the user did not come from the list. */
-  nav: { prevId: string | null; nextId: string | null; index: number; total: number };
+  nav: RecordNeighbours;
 }
 
 export function CompanyRecord(p: Props) {

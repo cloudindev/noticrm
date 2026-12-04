@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { EmailComposer, EmailList, type EmailDTO } from "@/features/emails/components/email-composer";
+import { RecordNav } from "@/features/records/components/record-nav";
+import type { RecordNeighbours } from "@/features/records/nav";
 
 interface Props {
   tenantSlug: string;
@@ -38,6 +40,8 @@ interface Props {
   relationNames: Record<string, string>;
   extraTabs?: { id: string; label: string; count?: number; content: React.ReactNode }[];
   headerActions?: React.ReactNode;
+  /** Neighbours in the default list order, used when the user did not come from the list. */
+  nav: RecordNeighbours;
 }
 
 export function LeadRecord(p: Props) {
@@ -296,6 +300,16 @@ export function LeadRecord(p: Props) {
               <Mail size={14} /> Email
             </Button>
           </>
+        }
+        titleAside={
+          <RecordNav
+            tenantSlug={p.tenantSlug}
+            entityType="LEAD"
+            recordId={p.lead.id}
+            hrefFor={(id) => `/${p.tenantSlug}/leads/${id}`}
+            fallback={p.nav}
+            noun="oportunidad"
+          />
         }
         backHref={`/${p.tenantSlug}/leads`}
         backLabel="Oportunidades"

@@ -18,6 +18,8 @@ import type { Permissions } from "@/lib/tenant";
 import { Button } from "@/components/ui/button";
 import { LeadCreatorModal } from "@/features/leads/components/lead-creator-modal";
 import { EmailComposer, EmailList, type EmailDTO } from "@/features/emails/components/email-composer";
+import { RecordNav } from "@/features/records/components/record-nav";
+import type { RecordNeighbours } from "@/features/records/nav";
 
 interface Props {
   tenantSlug: string;
@@ -32,6 +34,8 @@ interface Props {
   activities: ActivityDTO[];
   currentUserId: string;
   permissions: Permissions;
+  /** Neighbours in the default list order, used when the user did not come from the list. */
+  nav: RecordNeighbours;
 }
 
 export function PersonRecord(p: Props) {
@@ -142,6 +146,16 @@ export function PersonRecord(p: Props) {
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEmailOpen(true)}>
             <Mail size={14} /> Email
           </Button>
+        }
+        titleAside={
+          <RecordNav
+            tenantSlug={p.tenantSlug}
+            entityType="PERSON"
+            recordId={p.person.id}
+            hrefFor={(id) => `/${p.tenantSlug}/people/${id}`}
+            fallback={p.nav}
+            noun="persona"
+          />
         }
         backHref={`/${p.tenantSlug}/people`}
         backLabel="Personas"

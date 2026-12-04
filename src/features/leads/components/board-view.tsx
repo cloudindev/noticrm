@@ -8,6 +8,7 @@ import { CompanyLogo } from "@/features/companies/components/companies-client";
 import { compactMoney, formatDay, formatMoney } from "@/lib/crm-client";
 import { LEAD_STAGES } from "../constants";
 import type { LeadRow } from "./leads-client";
+import { rememberListOrder } from "@/features/records/components/record-nav";
 
 const noopSubscribe = () => () => {};
 
@@ -23,6 +24,8 @@ export function BoardView({ leads, onDragEnd, tenantSlug, canEdit = true }: Boar
   // @hello-pangea/dnd must only render on the client.
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
   if (!mounted) return null;
+  // The opportunity's previous/next arrows follow the board: column by column, top to bottom.
+  const boardOrder = () => LEAD_STAGES.flatMap((stage) => leads.filter((l) => l.status === stage.id).map((l) => l.id));
 
   return (
     <div className="h-full w-full overflow-x-auto overflow-y-hidden bg-muted/20 p-3 sm:p-5 flex gap-3 sm:gap-4">
@@ -55,6 +58,7 @@ export function BoardView({ leads, onDragEnd, tenantSlug, canEdit = true }: Boar
                           <div ref={prov.innerRef} {...prov.draggableProps} {...prov.dragHandleProps} style={prov.draggableProps.style} className="mb-2">
                             <Link
                               href={`/${tenantSlug}/leads/${lead.id}`}
+                              onClick={() => rememberListOrder(tenantSlug, "LEAD", boardOrder())}
                               className={`block rounded-xl bg-background p-3.5 border border-border/50 shadow-xs hover:shadow-md transition-shadow ${snap.isDragging ? "shadow-lg ring-1 ring-[#2f6bff]/30" : ""}`}
                             >
                               <div className="flex items-start justify-between gap-2 mb-2">

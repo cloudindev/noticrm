@@ -8,6 +8,7 @@ import { CompanyRecord } from "@/features/companies/components/company-record";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 import { getCompanyCategories } from "@/features/companies/categories-server";
+import { neighbours } from "@/features/records/nav";
 
 export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string; companyId: string }> }) {
   const { tenantSlug, companyId } = await params;
@@ -38,8 +39,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
     // Same default order as the companies list, for the previous/next arrows.
     prisma.company.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
   ]);
-  const at = order.findIndex((c) => c.id === company.id);
-  const nav = { prevId: order[at - 1]?.id ?? null, nextId: order[at + 1]?.id ?? null, index: Math.max(at, 0), total: order.length };
+  const nav = neighbours(order.map((c) => c.id), company.id);
 
   const { people, leads, categories: companyCategories, ...fields } = company;
 

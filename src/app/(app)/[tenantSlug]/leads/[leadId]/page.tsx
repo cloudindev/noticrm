@@ -5,6 +5,7 @@ import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
 import { getActivities, getMembers, getNotes, getTasks } from "@/lib/queries";
 import { personName } from "@/lib/crm";
 import { LeadRecord } from "@/features/leads/components/lead-record";
+import { neighbours } from "@/features/records/nav";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 import Link from "next/link";
@@ -24,11 +25,13 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
   });
   if (!lead) notFound();
 
-  const [members, notes, tasks, activities] = await Promise.all([
+  const [members, notes, tasks, activities, order] = await Promise.all([
     getMembers(ctx.tenant.id),
     getNotes(ctx.tenant.id, "LEAD", lead.id),
     getTasks(ctx.tenant.id, { relatedEntityType: "LEAD", relatedEntityId: lead.id }),
     getActivities(ctx.tenant.id, { entityType: "LEAD", entityId: lead.id }),
+    // Same default order as the opportunities list, for the previous/next arrows.
+    prisma.lead.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
   ]);
 
   const { company, person, emails, ...fields } = lead;
@@ -70,6 +73,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
       activities={activities}
       currentUserId={ctx.userId}
       permissions={permissionsFor(ctx.membership)}
+      nav={neighbours(order.map((x) => x.id), lead.id)}
       extraTabs={
         billing
           ? [

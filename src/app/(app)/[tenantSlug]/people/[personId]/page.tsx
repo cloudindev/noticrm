@@ -5,6 +5,7 @@ import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
 import { getActivities, getMembers, getNotes, getTasks } from "@/lib/queries";
 import { personName } from "@/lib/crm";
 import { PersonRecord } from "@/features/people/components/person-record";
+import { neighbours } from "@/features/records/nav";
 
 export default async function PersonDetailPage({ params }: { params: Promise<{ tenantSlug: string; personId: string }> }) {
   const { tenantSlug, personId } = await params;
@@ -20,7 +21,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ t
   });
   if (!person) notFound();
 
-  const [members, notes, tasks, activities] = await Promise.all([
+  const [members, notes, tasks, activities, order] = await Promise.all([
     getMembers(ctx.tenant.id),
     getNotes(ctx.tenant.id, "PERSON", person.id),
     getTasks(ctx.tenant.id, { relatedEntityType: "PERSON", relatedEntityId: person.id }),
@@ -30,6 +31,8 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ t
         { entityType: "LEAD", entityId: { in: person.leads.map((l) => l.id) } },
       ],
     }),
+    // Same default order as the people list, for the previous/next arrows.
+    prisma.person.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
   ]);
 
   const { company, leads, emails, ...fields } = person;
@@ -57,6 +60,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ t
       activities={activities}
       currentUserId={ctx.userId}
       permissions={permissionsFor(ctx.membership)}
+      nav={neighbours(order.map((x) => x.id), person.id)}
     />
   );
 }
