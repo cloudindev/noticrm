@@ -13,6 +13,10 @@ export type LeadDocumentDTO = {
   leadId: string | null;
   leadName: string | null;
   companyId: string | null;
+  /** Google Drive link (instead of a file stored in NotiCRM). */
+  source?: "drive";
+  url?: string;
+  iconUrl?: string | null;
 };
 
 /** Records that hold documents. */

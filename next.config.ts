@@ -25,9 +25,12 @@ const isPreview = process.env.VERCEL_ENV === "preview";
 const stripeScript = "https://js.stripe.com https://*.js.stripe.com";
 const stripeFrames = "https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com https://hooks.stripe.com";
 const stripeConnect = "https://api.stripe.com https://checkout.stripe.com https://merchant-ui-api.stripe.com";
+// Google Drive module: the Google Picker (apis.google.com loader, picker iframes on docs.google.com).
+const googleScript = "https://apis.google.com";
+const googleFrames = "https://docs.google.com https://drive.google.com https://content.googleapis.com https://accounts.google.com";
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' ${stripeScript}${isDev ? " 'unsafe-eval'" : ""}${isPreview ? " https://vercel.live" : ""}`,
+  `script-src 'self' 'unsafe-inline' ${stripeScript} ${googleScript}${isDev ? " 'unsafe-eval'" : ""}${isPreview ? " https://vercel.live" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
@@ -35,7 +38,7 @@ const csp = [
   "media-src 'self' data: blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
-  `frame-src 'self' ${stripeFrames}${isPreview ? " https://vercel.live" : ""}`,
+  `frame-src 'self' ${stripeFrames} ${googleFrames}${isPreview ? " https://vercel.live" : ""}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

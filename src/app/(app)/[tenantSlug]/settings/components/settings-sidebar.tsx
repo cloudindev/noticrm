@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes, MessageCircle } from "lucide-react";
+import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes, MessageCircle, HardDrive } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -15,12 +15,12 @@ type NavLink = { href: string; label: string; icon: React.ElementType; keywords:
 export function SettingsSidebar({
   tenantSlug,
   isAdmin = false,
-  modules = { esign: false, cf7: false, chatgpt: false, claude: false, gemini: false },
+  modules = { esign: false, cf7: false, chatgpt: false, claude: false, gemini: false, gdrive: false },
 }: {
   tenantSlug: string;
   isAdmin?: boolean;
   /** Active modules: only those get a settings link. */
-  modules?: { esign: boolean; cf7: boolean; chatgpt: boolean; claude: boolean; gemini: boolean };
+  modules?: { esign: boolean; cf7: boolean; chatgpt: boolean; claude: boolean; gemini: boolean; gdrive: boolean };
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -69,6 +69,7 @@ export function SettingsSidebar({
         ...(modules.chatgpt ? [{ href: `${base}/modules/chatgpt`, label: "ChatGPT", icon: MessageCircle, keywords: "chatgpt openai conectar app mcp integración asistente" }] : []),
         ...(modules.claude ? [{ href: `${base}/modules/claude`, label: "Claude", icon: MessageCircle, keywords: "claude anthropic conector conectar app mcp integración asistente" }] : []),
         ...(modules.gemini ? [{ href: `${base}/modules/gemini`, label: "Gemini", icon: MessageCircle, keywords: "gemini google cli conectar app mcp integración asistente" }] : []),
+        ...(modules.gdrive ? [{ href: `${base}/modules/gdrive`, label: "Google Drive", icon: HardDrive, keywords: "google drive archivos carpetas documentos conectar" }] : []),
       ],
     },
   ];

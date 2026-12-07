@@ -3,7 +3,10 @@
 import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Download, FileImage, FileSpreadsheet, FileText, Loader2, Paperclip, Trash2, Upload } from "lucide-react";
+import { Download, ExternalLink, FileImage, FileSpreadsheet, FileText, FolderOpen, Loader2, Paperclip, Plus, Trash2, Unlink, Upload } from "lucide-react";
+import { GoogleDriveLogo } from "@/components/brand-logos";
+import { attachDriveFiles, createDriveFolder, getDrivePickerConfig, unlinkDriveFile, uploadToDrive } from "@/features/gdrive/actions";
+import { pickDriveFiles } from "@/features/gdrive/components/drive-picker";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/lib/crm-client";
@@ -11,6 +14,17 @@ import { deleteLeadDocument, uploadDocuments } from "../document-actions";
 import { formatBytes, isPreviewable, MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_UPLOAD, type DocumentOwner, type LeadDocumentDTO } from "../documents";
 
 function DocIcon({ doc }: { doc: LeadDocumentDTO }) {
+  if (doc.source === "drive")
+    return (
+      <div className="h-9 w-9 shrink-0 rounded-lg border border-border/60 bg-background flex items-center justify-center">
+        {doc.iconUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={doc.iconUrl} alt="" className="size-4" />
+        ) : (
+          <GoogleDriveLogo className="size-4" />
+        )}
+      </div>
+    );
   const type = doc.contentType.toLowerCase();
   const ext = doc.name.split(".").pop()?.toLowerCase() ?? "";
   const Icon = type.startsWith("image/")
@@ -39,8 +53,9 @@ function DocumentRow({
   onDelete?: () => void;
   deleting?: boolean;
 }) {
-  const url = `/api/files/${doc.fileId}`;
-  const preview = isPreviewable(doc.contentType);
+  const drive = doc.source === "drive";
+  const url = drive ? doc.url! : `/api/files/${doc.fileId}`;
+  const preview = drive || isPreviewable(doc.contentType);
   return (
     <div className="group flex items-center gap-3 rounded-xl border border-border/60 p-2.5 pr-2 hover:bg-muted/30">
       <DocIcon doc={doc} />
@@ -63,7 +78,13 @@ function DocumentRow({
               <span>·</span>
             </>
           )}
-          <span>{formatBytes(doc.size)}</span>
+          {drive ? (
+            <span className="inline-flex items-center gap-1">
+              <GoogleDriveLogo className="size-3" /> Google Drive
+            </span>
+          ) : (
+            <span>{formatBytes(doc.size)}</span>
+          )}
           <span>·</span>
           <span>{formatDay(doc.createdAt)}</span>
           {doc.uploadedBy && !showLead && (
@@ -76,23 +97,23 @@ function DocumentRow({
       </div>
       <a
         href={url}
-        download
-        aria-label={`Descargar ${doc.name}`}
-        title="Descargar"
+        {...(drive ? { target: "_blank", rel: "noopener" } : { download: true })}
+        aria-label={drive ? `Abrir ${doc.name} en Google Drive` : `Descargar ${doc.name}`}
+        title={drive ? "Abrir en Google Drive" : "Descargar"}
         className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <Download size={15} />
+        {drive ? <ExternalLink size={15} /> : <Download size={15} />}
       </a>
       {onDelete && (
         <button
           type="button"
           onClick={onDelete}
           disabled={deleting}
-          aria-label={`Eliminar ${doc.name}`}
-          title="Eliminar"
+          aria-label={drive ? `Quitar ${doc.name}` : `Eliminar ${doc.name}`}
+          title={drive ? "Quitar de NotiCRM (sigue en Google Drive)" : "Eliminar"}
           className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50"
         >
-          {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+          {deleting ? <Loader2 size={15} className="animate-spin" /> : drive ? <Unlink size={15} /> : <Trash2 size={15} />}
         </button>
       )}
     </div>
@@ -113,6 +134,7 @@ export function RecordDocuments({
   currentUserId,
   compact = false,
   emptyText,
+  drive,
 }: {
   tenantSlug: string;
   owner: DocumentOwner;
@@ -122,12 +144,43 @@ export function RecordDocuments({
   currentUserId: string;
   compact?: boolean;
   emptyText?: string;
+  /** Google Drive module (installed and configured): this member's connection and the record's folder. */
+  drive?: { connected: boolean; folderUrl: string | null; connectHref: string };
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [toDrive, setToDrive] = useState(false);
+  const [driveBusy, setDriveBusy] = useState<null | "pick" | "folder">(null);
+
+  const pickFromDrive = async () => {
+    setDriveBusy("pick");
+    try {
+      const cfg = await getDrivePickerConfig(tenantSlug);
+      if ("error" in cfg) return toast.error(cfg.error);
+      const ids = await pickDriveFiles(cfg);
+      if (!ids.length) return;
+      const res = await attachDriveFiles(tenantSlug, owner, ids);
+      if ("error" in res) toast.error(res.error);
+      else toast.success(res.count === 1 ? "Archivo vinculado" : res.count ? `${res.count} archivos vinculados` : "Ya estaban vinculados");
+    } catch {
+      toast.error("No se pudo abrir Google Drive");
+    } finally {
+      setDriveBusy(null);
+    }
+  };
+
+  const openFolder = async () => {
+    if (drive?.folderUrl) return void window.open(drive.folderUrl, "_blank", "noopener");
+    setDriveBusy("folder");
+    const res = await createDriveFolder(tenantSlug, owner);
+    setDriveBusy(null);
+    if ("error" in res) return toast.error(res.error);
+    toast.success("Carpeta creada en tu Google Drive");
+    window.open(res.url, "_blank", "noopener");
+  };
 
   const upload = async (list: FileList | File[] | null) => {
     const files = [...(list ?? [])];
@@ -139,9 +192,10 @@ export function RecordDocuments({
     files.forEach((f) => fd.append("file", f));
     setUploading(true);
     try {
-      const res = await uploadDocuments(tenantSlug, owner, fd);
+      const viaDrive = toDrive && drive?.connected;
+      const res = viaDrive ? await uploadToDrive(tenantSlug, owner, fd) : await uploadDocuments(tenantSlug, owner, fd);
       if ("error" in res) toast.error(res.error);
-      else toast.success(res.count === 1 ? "Documento subido" : `${res.count} documentos subidos`);
+      else toast.success(`${res.count === 1 ? "Documento subido" : `${res.count} documentos subidos`}${viaDrive ? " a Google Drive" : ""}`);
     } catch {
       toast.error("No se pudo subir: comprueba el tamaño del archivo");
     } finally {
@@ -151,12 +205,13 @@ export function RecordDocuments({
   };
 
   const remove = async (doc: LeadDocumentDTO) => {
-    if (!confirm(`¿Eliminar «${doc.name}»? No se puede deshacer.`)) return;
+    const drive = doc.source === "drive";
+    if (!confirm(drive ? `¿Quitar «${doc.name}» de NotiCRM? El archivo seguirá en Google Drive.` : `¿Eliminar «${doc.name}»? No se puede deshacer.`)) return;
     setDeleting(doc.id);
-    const res = await deleteLeadDocument(tenantSlug, doc.id);
+    const res = drive ? await unlinkDriveFile(tenantSlug, doc.id) : await deleteLeadDocument(tenantSlug, doc.id);
     setDeleting(null);
     if ("error" in res) toast.error(res.error);
-    else toast.success("Documento eliminado");
+    else toast.success(drive ? "Quitado de NotiCRM" : "Documento eliminado");
   };
 
   const dropProps = canUpload
@@ -196,7 +251,36 @@ export function RecordDocuments({
             <Paperclip size={13} /> Elegir archivos
           </Button>
           <p className="text-[11px] text-muted-foreground">Hasta {formatBytes(MAX_DOCUMENT_BYTES)} por archivo.</p>
+          {drive?.connected && (
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+              <input type="checkbox" checked={toDrive} onChange={(e) => setToDrive(e.target.checked)} className="accent-[#2f6bff]" />
+              Guardar en Google Drive (carpeta de este registro)
+            </label>
+          )}
           {fileInput}
+        </div>
+      )}
+      {canUpload && !compact && drive && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 px-3 py-2.5">
+          <GoogleDriveLogo className="size-5 shrink-0" />
+          {drive.connected ? (
+            <>
+              <span className="mr-auto text-sm font-medium">Google Drive</span>
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={!!driveBusy} onClick={pickFromDrive}>
+                {driveBusy === "pick" ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Añadir desde Google Drive
+              </Button>
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={!!driveBusy} onClick={openFolder}>
+                {driveBusy === "folder" ? <Loader2 size={13} className="animate-spin" /> : <FolderOpen size={13} />} {drive.folderUrl ? "Abrir carpeta" : "Crear carpeta"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="mr-auto text-sm text-muted-foreground">Conecta tu Google Drive para vincular archivos a este registro.</span>
+              <a href={drive.connectHref} className="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-[0.8rem] font-medium hover:bg-muted">
+                Conectar Google Drive
+              </a>
+            </>
+          )}
         </div>
       )}
       {compact && (

@@ -11,6 +11,7 @@ import { RecordBillingTab } from "@/features/invoicing/components/record-billing
 import { getCompanyCategories } from "@/features/companies/categories-server";
 import { neighbours } from "@/features/records/nav";
 import { getLeadDocuments } from "@/features/leads/documents-server";
+import { driveEnabled, driveStateFor } from "@/features/gdrive/server";
 import { RecordDocuments } from "@/features/leads/components/lead-documents";
 
 export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string; companyId: string }> }) {
@@ -42,10 +43,11 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
     // Same default order as the companies list, for the previous/next arrows.
     prisma.company.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
     // The company's own documents plus those of its opportunities (the ones this member can see).
-    getLeadDocuments(ctx.tenant.id, { OR: [{ companyId: company.id }, { lead: { companyId: company.id, ...ownerScope(ctx) } }] }),
+    getLeadDocuments(ctx.tenant.id, { OR: [{ companyId: company.id }, { lead: { companyId: company.id, ...ownerScope(ctx) } }] }, { drive: driveEnabled(ctx) }),
   ]);
   const nav = neighbours(order.map((c) => c.id), company.id);
   const perms = permissionsFor(ctx.membership);
+  const drive = await driveStateFor(ctx, { type: "COMPANY", id: company.id }, `/${tenantSlug}/companies/${company.id}`);
 
   const { people, leads, categories: companyCategories, ...fields } = company;
 
@@ -111,6 +113,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
               canDeleteAny={perms.canDelete}
               currentUserId={ctx.userId}
               emptyText="Esta empresa no tiene documentos todavía."
+              drive={drive}
             />
           ),
         },

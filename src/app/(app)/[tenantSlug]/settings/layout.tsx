@@ -4,6 +4,7 @@ import { SettingsSidebar } from "./components/settings-sidebar";
 import { isCf7Installed } from "@/features/webforms/server";
 import { isChatGptInstalled } from "@/features/chatgpt/oauth";
 import { isAppInstalled } from "@/features/chatgpt/apps";
+import { isGDriveInstalled } from "@/features/gdrive/config";
 import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
 
 export default async function SettingsLayoutWrapper({
@@ -22,6 +23,7 @@ export default async function SettingsLayoutWrapper({
     chatgpt: isChatGptInstalled(ctx.tenant),
     claude: isAppInstalled(ctx.tenant, "claude"),
     gemini: isAppInstalled(ctx.tenant, "gemini"),
+    gdrive: isGDriveInstalled(ctx.tenant),
   };
 
   return (

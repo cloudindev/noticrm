@@ -9,6 +9,7 @@ import { LeadRecord } from "@/features/leads/components/lead-record";
 import { neighbours } from "@/features/records/nav";
 import { parsePendingContact } from "@/features/leads/pending-contact";
 import { getLeadDocuments } from "@/features/leads/documents-server";
+import { driveEnabled, driveStateFor } from "@/features/gdrive/server";
 import { RecordDocuments } from "@/features/leads/components/lead-documents";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
@@ -36,9 +37,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
     getActivities(ctx.tenant.id, { entityType: "LEAD", entityId: lead.id }),
     // Same default order as the opportunities list, for the previous/next arrows.
     prisma.lead.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
-    getLeadDocuments(ctx.tenant.id, { leadId }),
+    getLeadDocuments(ctx.tenant.id, { leadId }, { drive: driveEnabled(ctx) }),
   ]);
   const perms = permissionsFor(ctx.membership);
+  const drive = await driveStateFor(ctx, { type: "LEAD", id: leadId }, `/${tenantSlug}/leads/${leadId}`);
 
   const { company, person, emails, pendingContact, ...fields } = lead;
 
@@ -109,6 +111,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
               tenantSlug={tenantSlug}
               owner={{ type: "LEAD", id: lead.id }}
               emptyText="Esta oportunidad no tiene documentos todavía."
+              drive={drive}
               documents={documents}
               canUpload={perms.canEdit}
               canDeleteAny={perms.canDelete}

@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { MIN_SEAT_PRICE, PLAN, PRICE_TIERS, TRIAL_DAYS, tierDiscount, tierLabel } from "@/features/billing/plans";
 import { cn } from "@/lib/utils";
-import { GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
+import { GoogleDriveLogo, GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
 import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
@@ -215,6 +215,18 @@ const MODULES: Module[] = [
     category: "Integraciones",
     text: "Consulta y actualiza tu CRM desde Gemini CLI y clientes MCP de Gemini.",
     logo: <AiAppLogo app="gemini" className="size-10 rounded-[11px]" />,
+    brandMark: true,
+    available: true,
+  },
+  {
+    title: "Google Drive",
+    category: "Integraciones",
+    text: "Archivos y carpetas de Drive en cada empresa y oportunidad.",
+    logo: (
+      <span className="flex size-10 items-center justify-center rounded-[11px] border border-black/10 bg-white">
+        <GoogleDriveLogo className="size-6" />
+      </span>
+    ),
     brandMark: true,
     available: true,
   },

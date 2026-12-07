@@ -21,7 +21,7 @@ import { setBillingModule } from "@/features/invoicing/actions";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
 import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
-import { GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
+import { GoogleDriveLogo, GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 
 const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Prospectos"];
 
@@ -113,6 +113,21 @@ const MODULES: Mod[] = [
     features: ["Gemini CLI y clientes MCP", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
   },
   {
+    id: "gdrive",
+    title: "Google Drive",
+    description:
+      "Vincula archivos y carpetas de Google Drive a cada empresa y oportunidad, crea una carpeta por cliente y guarda en Drive lo que subas desde NotiCRM.",
+    category: "Integraciones",
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/60 bg-white dark:bg-zinc-900">
+        <GoogleDriveLogo className="size-7" />
+      </span>
+    ),
+    brandLogo: true,
+    available: true,
+    features: ["Selector de archivos de Google", "Carpeta de Drive por registro", "Solo los archivos que eliges"],
+  },
+  {
     id: "cf7",
     title: "Formularios CF7 WordPress",
     description:
@@ -197,6 +212,7 @@ export function MarketplaceClient({
   cf7Installed,
   chatgptInstalled = false,
   aiApps = { claude: false, gemini: false },
+  gdrive = { configured: false, installed: false },
 }: {
   tenantSlug: string;
   billingInstalled: boolean;
@@ -207,13 +223,15 @@ export function MarketplaceClient({
   chatgptInstalled?: boolean;
   /** Claude / Gemini apps installed here. */
   aiApps?: { claude: boolean; gemini: boolean };
+  /** Google Drive: configured on the server (Google Cloud client) and installed here. */
+  gdrive?: { configured: boolean; installed: boolean };
 }) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeCategory, setActiveCategory] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
 
-  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled) || (m.id === "cf7" && cf7Installed) || (m.id === "chatgpt" && chatgptInstalled) || (m.id === "claude" && aiApps.claude) || (m.id === "gemini" && aiApps.gemini) || m.id === "docs";
+  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled) || (m.id === "cf7" && cf7Installed) || (m.id === "chatgpt" && chatgptInstalled) || (m.id === "claude" && aiApps.claude) || (m.id === "gemini" && aiApps.gemini) || (m.id === "gdrive" && gdrive.installed) || m.id === "docs";
   const esignSettings = `/${tenantSlug}/settings/modules/docufirma`;
 
   const toggle = async (m: Mod) => {
@@ -301,7 +319,7 @@ export function MarketplaceClient({
                     <Badge variant="outline" className="border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-xs text-emerald-700 dark:text-emerald-400">
                       <Check size={12} className="mr-0.5" /> Instalado
                     </Badge>
-                  ) : mod.id === "esign" && !esign.configured ? (
+                  ) : (mod.id === "esign" && !esign.configured) || (mod.id === "gdrive" && !gdrive.configured) ? (
                     <Badge variant="outline" className="border-border/60 text-xs text-muted-foreground">
                       No configurado
                     </Badge>
@@ -354,6 +372,16 @@ export function MarketplaceClient({
                       className="inline-flex h-7 items-center gap-1 rounded-md border border-border/60 px-2.5 text-[0.8rem] font-medium hover:bg-muted"
                     >
                       Abrir <ArrowRight size={13} />
+                    </Link>
+                  ) : mod.id === "gdrive" ? (
+                    <Link
+                      href={`/${tenantSlug}/settings/modules/gdrive`}
+                      className={cn(
+                        "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[0.8rem] font-medium",
+                        isInstalled ? "border border-border/60 hover:bg-muted" : "bg-[#2f6bff] text-white hover:bg-[#1a55e8]"
+                      )}
+                    >
+                      {isInstalled ? "Conectar / gestionar" : gdrive.configured && isAdmin ? "Ver e instalar" : "Ver detalles"} <ArrowRight size={13} />
                     </Link>
                   ) : mod.id === "chatgpt" || mod.id === "claude" || mod.id === "gemini" ? (
                     <Link

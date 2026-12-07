@@ -12,6 +12,8 @@ import { isChatGptInstalled } from "@/features/chatgpt/oauth";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
 import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
 import { AI_APPS, isAppInstalled } from "@/features/chatgpt/apps";
+import { GoogleDriveLogo } from "@/components/brand-logos";
+import { isGDriveInstalled } from "@/features/gdrive/config";
 
 export const metadata = { title: "Módulos | Ajustes | NotiCRM" };
 
@@ -70,6 +72,14 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
       on: isAppInstalled(ctx.tenant, app),
       href: `/${tenantSlug}/settings/modules/${app}`,
     })),
+    {
+      icon: <GoogleDriveLogo className="size-[18px]" />,
+      title: "Google Drive",
+      description: "Archivos y carpetas de Drive en empresas y oportunidades.",
+      status: isGDriveInstalled(ctx.tenant) ? "Instalado" : "No instalado",
+      on: isGDriveInstalled(ctx.tenant),
+      href: `/${tenantSlug}/settings/modules/gdrive`,
+    },
   ];
   // Only what's active here; browsing and installing happens in the Marketplace.
   const rows = all.filter((r) => r.on);
