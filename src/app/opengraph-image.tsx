@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { PLAN, TRIAL_DAYS } from "@/features/billing/plans";
 
-export const alt = "NotiCRM: el CRM para equipos B2B, de la primera llamada a la factura";
+export const alt = "NotiCRM: el CRM con IA, de la primera llamada a la factura";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -73,7 +73,7 @@ export default async function OpengraphImage() {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", marginTop: 52, fontSize: 50, lineHeight: 1.1, fontWeight: 600, letterSpacing: -1.8 }}>
-            <span>El CRM para equipos B2B,</span>
+            <span>El CRM con IA,</span>
             <span style={{ color: MUTED }}>de la primera llamada a la factura.</span>
           </div>
 

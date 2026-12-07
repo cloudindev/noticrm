@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { NotiLogo } from "@/features/auth/components/auth-ui";
+import { HomeLogo } from "./_components/home-logo";
 import { cn } from "@/lib/utils";
 import { MobileNav } from "./_components/mobile-nav";
 import { CONTACT_EMAIL, Container, primaryLink, textLink } from "./_components/ui";
@@ -37,7 +38,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
 
       <header className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
         <Container className="relative flex h-14 items-center gap-6">
-          <NotiLogo />
+          <HomeLogo />
           <nav aria-label="Principal" className="hidden md:block">
             <ul className="flex items-center gap-0.5">
               {NAV.map((l) => (
@@ -76,7 +77,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
           <div className="max-w-[300px]">
             <NotiLogo />
             <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
-              El CRM para equipos B2B en España: ventas, presupuestos, facturas y firma electrónica en un solo lugar.
+              El CRM más sencillo con IA, ventas, presupuestos, facturas y firma electrónica en un solo lugar.
             </p>
           </div>
           <nav aria-label="Producto">

@@ -6,10 +6,17 @@ import { cn } from "@/lib/utils";
 /* Shared building blocks for the auth screens (server- and client-safe: no hooks). */
 
 /** Brand mark + wordmark. */
-export function NotiLogo({ className }: { className?: string }) {
+export function NotiLogo({
+  className,
+  onClick,
+}: {
+  className?: string;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+}) {
   return (
     <Link
       href="/"
+      onClick={onClick}
       className={cn(
         "inline-flex items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/30",
         className

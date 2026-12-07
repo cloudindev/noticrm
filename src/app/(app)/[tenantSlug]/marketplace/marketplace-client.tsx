@@ -6,17 +6,12 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowRight,
-  Blocks,
   Check,
   ClipboardList,
-  FileText,
-  Mail,
-  Megaphone,
+  FolderOpen,
   Plus,
   Receipt,
   Search,
-  Webhook,
-  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { setBillingModule } from "@/features/invoicing/actions";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
+import { GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 
 const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Prospectos"];
 
@@ -48,7 +44,12 @@ const MODULES: Mod[] = [
     description:
       "Facturas y presupuestos para España: numeración correlativa por series, IVA e IRPF, rectificativas, cobros, portada de presupuesto y PDF listo para enviar.",
     category: "Productividad",
-    icon: <Receipt size={24} className="text-[#2f6bff]" />,
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-[#2f6bff] text-white">
+        <Receipt size={24} />
+      </span>
+    ),
+    brandLogo: true,
     available: true,
     badge: "Nuevo",
     features: ["Facturas y rectificativas", "Presupuestos con portada", "Registro encadenado (SHA-256)"],
@@ -71,8 +72,8 @@ const MODULES: Mod[] = [
       "Conecta los formularios de Contact Form 7 de tu web WordPress: cada envío crea el contacto, la empresa y una oportunidad con origen «Web» en NotiCRM.",
     category: "Prospectos",
     icon: (
-      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-[#E8572A] text-white">
-        <Webhook size={24} />
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
+        <WordPressLogo className="size-7" />
       </span>
     ),
     brandLogo: true,
@@ -97,28 +98,48 @@ const MODULES: Mod[] = [
     title: "Google Workspace",
     description: "Sincroniza tus correos electrónicos, calendario y contactos de Workspace automáticamente.",
     category: "Integraciones",
-    icon: <Zap size={24} className="text-blue-500" />,
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
+        <GoogleLogo className="size-6" />
+      </span>
+    ),
+    brandLogo: true,
   },
   {
     id: "m365",
     title: "Microsoft 365",
     description: "Integración con Outlook, Teams y almacenamiento de documentos en SharePoint.",
     category: "Integraciones",
-    icon: <Mail size={24} className="text-sky-500" />,
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
+        <MicrosoftLogo className="size-6" />
+      </span>
+    ),
+    brandLogo: true,
   },
   {
     id: "slack",
     title: "Integración Slack",
     description: "Recibe notificaciones en tiempo real sobre prospectos y tareas directamente en canales de Slack.",
     category: "Integraciones",
-    icon: <Blocks size={24} className="text-purple-500" />,
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
+        <SlackLogo className="size-6" />
+      </span>
+    ),
+    brandLogo: true,
   },
   {
     id: "docs",
     title: "Gestor Documental",
     description: "Sube planos, contratos y presupuestos a cada empresa y oportunidad, y encuéntralos en su ficha. Incluido en todos los espacios de trabajo.",
     category: "Productividad",
-    icon: <FileText size={24} className="text-gray-500" />,
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-amber-500 text-white">
+        <FolderOpen size={24} />
+      </span>
+    ),
+    brandLogo: true,
     available: true,
     features: ["Pestaña Documentos en empresas y oportunidades", "Vista previa de PDF e imágenes", "Archivos privados del espacio de trabajo"],
   },
@@ -127,14 +148,24 @@ const MODULES: Mod[] = [
     title: "Leads Meta",
     description: "Sincroniza prospectos de Facebook e Instagram directamente en las campañas de tu CRM.",
     category: "Prospectos",
-    icon: <Megaphone size={24} className="text-blue-600 dark:text-blue-400" />,
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
+        <MetaLogo className="size-7" />
+      </span>
+    ),
+    brandLogo: true,
   },
   {
     id: "forms",
     title: "Constructor de Formularios",
     description: "Crea formularios de contacto personalizados e insértalos fácilmente en tu sitio web.",
     category: "Prospectos",
-    icon: <ClipboardList size={24} className="text-orange-500" />,
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-orange-500 text-white">
+        <ClipboardList size={24} />
+      </span>
+    ),
+    brandLogo: true,
   },
 ];
 

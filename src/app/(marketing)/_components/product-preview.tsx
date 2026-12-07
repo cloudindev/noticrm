@@ -1,4 +1,6 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   BarChart2,
   Blocks,
@@ -7,6 +9,7 @@ import {
   CheckSquare,
   ChevronDown,
   Clock,
+  FileSignature,
   Home,
   LayoutGrid,
   Mail,
@@ -24,6 +27,12 @@ import { Avatar, WindowFrame } from "./ui";
 /*
  * Hero product preview: a stylised, purely decorative rendition of the NotiCRM
  * pipeline (sidebar + kanban), built with HTML/CSS. Fictional data.
+ *
+ * One timeline drives every animation, so only one thing happens at a time:
+ * invoice notice → quote notice → the AI assistant opens, the question is typed,
+ * it "thinks" and streams its answer → it closes and the loop starts again.
+ * Each event highlights the deal it refers to. The loop pauses off-screen and
+ * collapses to a static frame for prefers-reduced-motion.
  */
 
 type Deal = { company: string; amount: string; owner: [string, string]; tone: string; date: string; tag?: string; hot?: boolean };
@@ -83,15 +92,45 @@ const NAV = [
   { icon: BarChart2, label: "Informes" },
 ];
 
+// Same coloured object icons as the app sidebar (src/components/app/app-sidebar.tsx).
 const RECORDS = [
-  { icon: Building2, label: "Empresas" },
-  { icon: Users, label: "Personas" },
-  { icon: Target, label: "Oportunidades", active: true },
+  { icon: Building2, label: "Empresas", color: "#2f6bff" },
+  { icon: Users, label: "Personas", color: "#10b981" },
+  { icon: Target, label: "Oportunidades", color: "#f26522", active: true },
 ];
 
-function DealCard({ deal }: { deal: Deal }) {
+function ObjIcon({ color, icon: Icon }: { color: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-2.5 shadow-[0_1px_2px_rgb(16_24_40/0.05)]">
+    <span className="flex size-4 shrink-0 items-center justify-center rounded-[4.5px] text-white" style={{ background: color }}>
+      <Icon className="size-2.5" strokeWidth={2.5} />
+    </span>
+  );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-1 px-1.5 pb-1 text-[10.5px] font-medium text-muted-foreground">
+      <ChevronDown className="size-3" />
+      {children}
+    </p>
+  );
+}
+
+type Tone = "emerald" | "blue";
+
+const HIGHLIGHT: Record<Tone, string> = {
+  emerald: "border-emerald-500/50 ring-3 ring-emerald-500/15",
+  blue: "border-[#2f6bff]/50 ring-3 ring-[#2f6bff]/15",
+};
+
+function DealCard({ deal, highlight }: { deal: Deal; highlight?: Tone }) {
+  return (
+    <div
+      className={cn(
+        "rounded-lg border bg-card p-2.5 shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition-[border-color,box-shadow] duration-500",
+        highlight ? HIGHLIGHT[highlight] : "border-border ring-0 ring-transparent"
+      )}
+    >
       <div className="flex items-center gap-1.5">
         <span className={cn("flex size-[18px] shrink-0 items-center justify-center rounded-[5px] text-[9px] font-bold text-white", deal.tone)}>
           {deal.company.charAt(0)}
@@ -145,9 +184,9 @@ function Sidebar() {
         ))}
       </ul>
       <div>
-        <p className="px-2 pb-1 text-[10.5px] font-medium text-muted-foreground">Registros</p>
+        <SectionLabel>Registros</SectionLabel>
         <ul className="flex flex-col gap-px">
-          {RECORDS.map(({ icon: Icon, label, active }) => (
+          {RECORDS.map(({ icon, label, color, active }) => (
             <li
               key={label}
               className={cn(
@@ -155,30 +194,30 @@ function Sidebar() {
                 active ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-border" : "text-foreground/75"
               )}
             >
-              <Icon className="size-3.5" />
+              <ObjIcon color={color} icon={icon} />
               {label}
             </li>
           ))}
         </ul>
       </div>
       <div>
-        <p className="px-2 pb-1 text-[10.5px] font-medium text-muted-foreground">Módulos</p>
+        <SectionLabel>Módulos</SectionLabel>
         <ul className="flex flex-col gap-px">
           <li className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-foreground/75">
-            <Receipt className="size-3.5" />
+            <ObjIcon color="#0f766e" icon={Receipt} />
             Facturación
           </li>
-          <li className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-foreground/75">
-            <Blocks className="size-3.5" />
-            Marketplace
-          </li>
         </ul>
+      </div>
+      <div className="mt-auto flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-foreground/75">
+        <Blocks className="size-3.5" />
+        Marketplace
       </div>
     </div>
   );
 }
 
-function Board() {
+function Board({ highlight }: { highlight: { company: string; tone: Tone } | null }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       {/* Toolbar */}
@@ -238,7 +277,7 @@ function Board() {
               <span className="ml-auto text-[10.5px] tabular-nums text-muted-foreground">{col.total}</span>
             </div>
             {col.deals.map((d) => (
-              <DealCard key={d.company} deal={d} />
+              <DealCard key={d.company} deal={d} highlight={highlight?.company === d.company ? highlight.tone : undefined} />
             ))}
           </div>
         ))}
@@ -247,47 +286,218 @@ function Board() {
   );
 }
 
-export function ProductPreview() {
+/* ------------------------------------------------------------------ timeline */
+
+const STEPS = [
+  { id: "idle", ms: 900 },
+  { id: "invoice", ms: 3400 },
+  { id: "gap", ms: 450 },
+  { id: "quote", ms: 3400 },
+  { id: "gap2", ms: 450 },
+  { id: "ai-open", ms: 500 },
+  { id: "ai-type", ms: 1500 },
+  { id: "ai-think", ms: 1100 },
+  { id: "ai-answer", ms: 2400 },
+  { id: "ai-hold", ms: 4200 },
+  { id: "ai-close", ms: 700 },
+] as const;
+
+type StepId = (typeof STEPS)[number]["id"];
+const stepIndex = (id: StepId) => STEPS.findIndex((s) => s.id === id);
+
+const NOTICES = {
+  invoice: {
+    icon: Receipt,
+    title: "Factura F-2026/0142",
+    status: "Cobrada",
+    amount: "10.502,80 €",
+    tone: "emerald" as const,
+    company: "Taller Mecánico Norte",
+  },
+  quote: {
+    icon: FileSignature,
+    title: "Presupuesto P-0088",
+    status: "Enviado a firmar",
+    amount: "32.428,00 €",
+    tone: "blue" as const,
+    company: "Logística Ebro",
+  },
+};
+
+const NOTICE_TONE: Record<Tone, { tile: string; text: string }> = {
+  emerald: { tile: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400", text: "text-emerald-700 dark:text-emerald-400" },
+  blue: { tile: "bg-[#2f6bff]/10 text-[#1f5af0] dark:text-[#8eb0ff]", text: "text-[#1f5af0] dark:text-[#8eb0ff]" },
+};
+
+const QUESTION = "Resume el estado del pipeline";
+const CHAR_MS = 40;
+const WORD_MS = 55;
+
+// The answer, split into words (each keeps its trailing space) so it can stream in.
+const ANSWER: { text: string; strong?: boolean }[] = [
+  { text: "Tienes " },
+  { text: "8 oportunidades abiertas", strong: true },
+  { text: " por " },
+  { text: "131.250 €", strong: true },
+  { text: ". La mayor es " },
+  { text: "Hoteles Costa Brava", strong: true },
+  { text: " (31.000 €), con la propuesta enviada y cierre previsto el 15 de diciembre." },
+];
+const ANSWER_WORDS = ANSWER.flatMap((seg) => seg.text.split(/(?<=\s)/).map((w) => ({ text: w, strong: seg.strong })));
+
+const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]";
+
+function subscribeReducedMotion(cb: () => void) {
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function useReducedMotion() {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false
+  );
+}
+
+function Notice({ notice, show }: { notice: (typeof NOTICES)[keyof typeof NOTICES]; show: boolean }) {
+  const Icon = notice.icon;
+  const tone = NOTICE_TONE[notice.tone];
   return (
-    <div className="relative">
+    <div
+      className={cn(
+        "absolute -top-6 left-[57%] hidden items-center gap-2.5 rounded-lg border border-border bg-card py-2 pr-3.5 pl-2 shadow-[0_12px_24px_-8px_rgb(16_24_40/0.2)] transition-[opacity,translate,scale] duration-500 lg:flex dark:shadow-[0_12px_24px_-8px_rgb(0_0_0/0.6)]",
+        EASE,
+        show ? "translate-y-0 scale-100 opacity-100" : "-translate-y-2 scale-[0.97] opacity-0"
+      )}
+    >
+      <span className={cn("flex size-7 items-center justify-center rounded-md", tone.tile)}>
+        <Icon className="size-4" />
+      </span>
+      <div className="leading-tight">
+        <div className="text-[11.5px] font-medium text-foreground">{notice.title}</div>
+        <div className="text-[10.5px] whitespace-nowrap text-muted-foreground">
+          <span className={tone.text}>{notice.status}</span> · {notice.amount}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Assistant({ open, typed, thinking, answered }: { open: boolean; typed: boolean; thinking: boolean; answered: boolean }) {
+  return (
+    <div
+      className={cn(
+        "absolute -right-4 bottom-10 hidden w-[300px] rounded-xl border border-border bg-card p-3.5 shadow-[0_20px_40px_-12px_rgb(16_24_40/0.22)] transition-[opacity,translate,scale] duration-500 lg:block xl:-right-10 dark:shadow-[0_20px_40px_-12px_rgb(0_0_0/0.6)]",
+        EASE,
+        open ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-[0.98] opacity-0"
+      )}
+    >
+      <div className="flex items-center gap-2 text-[12px] font-semibold text-foreground">
+        <span className="flex size-5 items-center justify-center rounded-md bg-[#2f6bff] text-white">
+          <Sparkles className="size-3" />
+        </span>
+        Asistente IA
+        <span className="ml-auto text-[10.5px] font-normal text-muted-foreground">Claude</span>
+      </div>
+
+      {/* Question: characters appear one after another ("typing"). Hidden ones still reserve their space. */}
+      <p className="mt-2.5 rounded-lg bg-muted px-2.5 py-1.5 text-[11.5px] text-foreground">
+        {QUESTION.split("").map((c, i) => (
+          <span
+            key={i}
+            className="transition-opacity duration-75"
+            style={{ opacity: typed ? 1 : 0, transitionDelay: typed ? `${i * CHAR_MS}ms` : "0ms" }}
+          >
+            {c}
+          </span>
+        ))}
+      </p>
+
+      {/* Answer: words stream in; the full text is always laid out so the card never changes size. */}
+      <div className="relative mt-2">
+        <span
+          className={cn(
+            "absolute top-1 left-0 flex gap-1 transition-opacity duration-300",
+            thinking ? "opacity-100" : "opacity-0"
+          )}
+        >
+          {[0, 150, 300].map((d) => (
+            <span key={d} className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60" style={{ animationDelay: `${d}ms` }} />
+          ))}
+        </span>
+        <p className="text-[11.5px] leading-[1.5] text-muted-foreground">
+          {ANSWER_WORDS.map((w, i) => (
+            <span
+              key={i}
+              className={cn("transition-opacity duration-300", w.strong && "font-medium text-foreground")}
+              style={{ opacity: answered ? 1 : 0, transitionDelay: answered ? `${i * WORD_MS}ms` : "0ms" }}
+            >
+              {w.text}
+            </span>
+          ))}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function ProductPreview() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState(0);
+  const [inView, setInView] = useState(false);
+  const reducedMotion = useReducedMotion();
+
+  // Only run the loop while the preview is on screen.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion || !inView) return;
+    const t = setTimeout(() => setStep((s) => (s + 1) % STEPS.length), STEPS[step].ms);
+    return () => clearTimeout(t);
+  }, [step, inView, reducedMotion]);
+
+  const id: StepId = STEPS[step].id;
+  const at = (from: StepId, to: StepId) => step >= stepIndex(from) && step <= stepIndex(to);
+
+  const showInvoice = reducedMotion || id === "invoice";
+  const showQuote = !reducedMotion && id === "quote";
+  const aiOpen = reducedMotion || at("ai-open", "ai-hold");
+  const typed = reducedMotion || at("ai-type", "ai-hold");
+  const thinking = !reducedMotion && id === "ai-think";
+  const answered = reducedMotion || at("ai-answer", "ai-hold");
+
+  const highlight = reducedMotion
+    ? null
+    : id === "invoice"
+      ? { company: NOTICES.invoice.company, tone: NOTICES.invoice.tone }
+      : id === "quote"
+        ? { company: NOTICES.quote.company, tone: NOTICES.quote.tone }
+        : at("ai-answer", "ai-hold")
+          ? { company: "Hoteles Costa Brava", tone: "blue" as const }
+          : null;
+
+  return (
+    <div ref={rootRef} className="relative">
       <WindowFrame className="relative">
         <div className="flex h-[400px] sm:h-[452px]">
           <Sidebar />
-          <Board />
+          <Board highlight={highlight} />
         </div>
         {/* Fade the bottom so the board reads as a cut-out of a longer page */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-background to-transparent" />
       </WindowFrame>
 
-      {/* Floating AI suggestion */}
-      <div className="absolute -right-4 bottom-10 hidden w-[300px] rounded-xl border border-border bg-card p-3.5 shadow-[0_20px_40px_-12px_rgb(16_24_40/0.22)] lg:block xl:-right-10 dark:shadow-[0_20px_40px_-12px_rgb(0_0_0/0.6)]">
-        <div className="flex items-center gap-2 text-[12px] font-semibold text-foreground">
-          <span className="flex size-5 items-center justify-center rounded-md bg-[#2f6bff] text-white">
-            <Sparkles className="size-3" />
-          </span>
-          Asistente IA
-          <span className="ml-auto text-[10.5px] font-normal text-muted-foreground">Claude</span>
-        </div>
-        <p className="mt-2.5 rounded-lg bg-muted px-2.5 py-1.5 text-[11.5px] text-foreground">Resume el estado del pipeline</p>
-        <p className="mt-2 text-[11.5px] leading-[1.5] text-muted-foreground">
-          Tienes <span className="font-medium text-foreground">8 oportunidades abiertas</span> por{" "}
-          <span className="font-medium text-foreground">131.250 €</span>. La mayor es{" "}
-          <span className="font-medium text-foreground">Hoteles Costa Brava</span> (31.000 €), con la propuesta enviada y cierre previsto el 15 de diciembre.
-        </p>
-      </div>
-
-      {/* Floating invoice chip */}
-      <div className="absolute -top-6 left-[57%] hidden items-center gap-2.5 rounded-lg border border-border bg-card py-2 pr-3.5 pl-2 shadow-[0_12px_24px_-8px_rgb(16_24_40/0.2)] xl:flex dark:shadow-[0_12px_24px_-8px_rgb(0_0_0/0.6)]">
-        <span className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-          <Receipt className="size-4" />
-        </span>
-        <div className="leading-tight">
-          <div className="text-[11.5px] font-medium text-foreground">Factura F-2026/0142</div>
-          <div className="text-[10.5px] text-muted-foreground">
-            <span className="text-emerald-700 dark:text-emerald-400">Cobrada</span> · 10.502,80 €
-          </div>
-        </div>
-      </div>
+      <Assistant open={aiOpen} typed={typed} thinking={thinking} answered={answered} />
+      <Notice notice={NOTICES.invoice} show={showInvoice} />
+      <Notice notice={NOTICES.quote} show={showQuote} />
     </div>
   );
 }

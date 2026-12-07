@@ -8,9 +8,9 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.noticrm.com'),
-  title: 'NotiCRM · CRM con IA para equipos B2B',
+  title: 'NotiCRM · El CRM con IA',
   description:
-    'CRM para equipos B2B en España: empresas, contactos y oportunidades, asistente de IA, facturación y firma electrónica.',
+    'El CRM más sencillo con IA: empresas, contactos y oportunidades, presupuestos, facturas y firma electrónica en un solo lugar.',
   applicationName: 'NotiCRM',
   openGraph: {
     type: 'website',
