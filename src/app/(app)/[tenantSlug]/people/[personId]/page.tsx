@@ -1,4 +1,5 @@
 import React from "react";
+import { isAiReady } from "@/features/ai/providers/types";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
@@ -39,6 +40,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ t
 
   return (
     <PersonRecord
+      aiReady={isAiReady(ctx.tenant)}
       tenantSlug={tenantSlug}
       person={JSON.parse(JSON.stringify(fields))}
       displayName={personName(person)}

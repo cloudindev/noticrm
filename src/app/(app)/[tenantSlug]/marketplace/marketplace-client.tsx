@@ -7,16 +7,13 @@ import { toast } from "sonner";
 import {
   ArrowRight,
   Blocks,
-  Briefcase,
   Check,
   ClipboardList,
   FileText,
-  Hammer,
   Mail,
   Megaphone,
   Plus,
   Receipt,
-  Scale,
   Search,
   Webhook,
   Zap,
@@ -28,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { setBillingModule } from "@/features/invoicing/actions";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 
-const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Sectores", "Prospectos"];
+const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Prospectos"];
 
 type Mod = {
   id: string;
@@ -102,27 +99,6 @@ const MODULES: Mod[] = [
     description: "Recibe notificaciones en tiempo real sobre prospectos y tareas directamente en canales de Slack.",
     category: "Integraciones",
     icon: <Blocks size={24} className="text-purple-500" />,
-  },
-  {
-    id: "legal",
-    title: "Abogados y Despachos",
-    description: "Campos personalizados para gestión de casos, fechas judiciales y minutas.",
-    category: "Sectores",
-    icon: <Scale size={24} className="text-amber-500" />,
-  },
-  {
-    id: "field",
-    title: "Instaladores",
-    description: "Seguimiento GPS, subida de fotos y recolección de firmas in situ para trabajadores.",
-    category: "Sectores",
-    icon: <Hammer size={24} className="text-emerald-500" />,
-  },
-  {
-    id: "agency",
-    title: "Kit CRM para Agencias",
-    description: "Múltiples vistas de pipeline, seguimiento de igualas recurrentes y registro de tiempo.",
-    category: "Sectores",
-    icon: <Briefcase size={24} className="text-indigo-500" />,
   },
   {
     id: "docs",

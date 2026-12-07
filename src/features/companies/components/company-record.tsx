@@ -24,6 +24,7 @@ import type { RecordNeighbours } from "@/features/records/nav";
 import { RecordDocuments } from "@/features/leads/components/lead-documents";
 import type { LeadDocumentDTO } from "@/features/leads/documents";
 import { cn } from "@/lib/utils";
+import { EmailComposer } from "@/features/emails/components/email-composer";
 
 type Company = Record<string, unknown> & { id: string; name: string; logoUrl: string | null; website: string | null };
 
@@ -44,6 +45,8 @@ interface Props {
   categoryIds: string[];
   /** Neighbours in the default list order, used when the user did not come from the list. */
   nav: RecordNeighbours;
+  /** The workspace has AI configured: the email composer offers «Redactar con IA». */
+  aiReady?: boolean;
   /** The company's documents plus its opportunities'. */
   documents: LeadDocumentDTO[];
 }
@@ -58,6 +61,7 @@ export function CompanyRecord(p: Props) {
   }
   const [personOpen, setPersonOpen] = useState(false);
   const [leadOpen, setLeadOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
   const onChange = (field: string, value: unknown) => setValues((v) => ({ ...v, [field]: value }));
 
   const name = (values.name as string) || p.company.name;
@@ -197,6 +201,11 @@ export function CompanyRecord(p: Props) {
             )}
           </div>
         }
+        actions={
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEmailOpen(true)}>
+            <Mail size={14} /> Email
+          </Button>
+        }
         titleAside={
           <RecordNav
             tenantSlug={p.tenantSlug}
@@ -288,6 +297,14 @@ export function CompanyRecord(p: Props) {
         people={p.people.map((x) => ({ id: x.id, name: x.name, lastName: null, companyId: p.company.id }))}
         defaultCompanyId={p.company.id}
         canCreate={p.permissions.canCreate}
+      />
+      <EmailComposer
+        open={emailOpen}
+        onOpenChange={setEmailOpen}
+        tenantSlug={p.tenantSlug}
+        defaultTo={(values.email as string) ?? p.people.find((x) => x.email)?.email ?? ""}
+        companyId={p.company.id}
+        aiReady={p.aiReady}
       />
     </>
   );

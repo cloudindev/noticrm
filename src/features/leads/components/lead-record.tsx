@@ -46,6 +46,8 @@ interface Props {
   headerActions?: React.ReactNode;
   /** Neighbours in the default list order, used when the user did not come from the list. */
   nav: RecordNeighbours;
+  /** The workspace has AI configured: the email composer offers «Redactar con IA». */
+  aiReady?: boolean;
 }
 
 export function LeadRecord(p: Props) {
@@ -446,6 +448,7 @@ export function LeadRecord(p: Props) {
         personId={primary?.id ?? null}
         companyId={p.company?.id ?? null}
         leadId={p.lead.id}
+        aiReady={p.aiReady}
       />
     </>
   );

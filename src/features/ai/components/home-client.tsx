@@ -7,7 +7,7 @@ import { ArrowUp, CheckCircle2, Loader2, MessageSquare, Plus, Send, Sparkles, Tr
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { compactMoney, entityPath } from "@/lib/crm-client";
+import { entityPath } from "@/lib/crm-client";
 import type { ActivityDTO, TaskDTO } from "@/lib/queries";
 import { RecordTimeline } from "@/features/records/components/record-timeline";
 import { DueLabel } from "@/features/tasks/components/due-label";
@@ -32,7 +32,6 @@ interface Props {
   access: { leads: boolean; tasks: boolean; companies: boolean; reports: boolean };
   /** Record names for the activity feed, keyed by "TYPE:id". */
   recordNames: Record<string, string>;
-  kpis: { openCount: number; openValue: number; wonCount: number; wonValue: number; tasksDue: number; newCompanies: number };
 }
 
 const SUGGESTIONS = [
@@ -65,9 +64,13 @@ export function HomeClient(p: Props) {
   }
   // Time-of-day greeting only on the client (server time/timezone differs → hydration mismatch).
   const hello = useSyncExternalStore(noopSubscribe, greeting, () => "Hola");
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages, busy]);
+  // Scroll the messages list only (scrollIntoView would also move the page).
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, busy]);
 
   const send = async (text: string) => {
     const q = text.trim();
@@ -135,8 +138,10 @@ export function HomeClient(p: Props) {
   const providerLabel = PROVIDERS.find((x) => x.id === p.aiProvider)?.label ?? "IA";
 
   return (
-    <div className="flex flex-col xl:flex-row xl:items-start gap-8 w-full max-w-[1400px] mx-auto p-6 md:p-8">
-      <div className="flex-1 min-w-0 flex flex-col gap-6">
+    // On wide screens the page fits the viewport: the chat takes the remaining height and only its
+    // messages (and the side column) scroll. Stacked on small screens, the chat gets a fixed height.
+    <div className="flex flex-col xl:flex-row xl:items-stretch gap-8 w-full max-w-[1400px] mx-auto p-6 md:p-8 xl:h-full xl:min-h-0">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-6">
         <header>
           <h1 className="text-2xl font-semibold tracking-tight">
             {hello}, {p.firstName}.
@@ -146,36 +151,8 @@ export function HomeClient(p: Props) {
 
         {p.gettingStarted}
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Kpi
-            label="Pipeline abierto"
-            value={compactMoney(p.kpis.openValue)}
-            hint={`${p.kpis.openCount} ${p.kpis.openCount === 1 ? "oportunidad" : "oportunidades"}`}
-            href={p.access.leads ? `/${p.tenantSlug}/leads` : undefined}
-          />
-          <Kpi
-            label="Ganado este mes"
-            value={compactMoney(p.kpis.wonValue)}
-            hint={`${p.kpis.wonCount} ${p.kpis.wonCount === 1 ? "cerrada" : "cerradas"}`}
-            href={p.access.reports ? `/${p.tenantSlug}/reports` : p.access.leads ? `/${p.tenantSlug}/leads` : undefined}
-          />
-          <Kpi
-            label="Tareas vencidas"
-            value={String(p.kpis.tasksDue)}
-            hint="asignadas a ti"
-            href={p.access.tasks ? `/${p.tenantSlug}/tasks` : undefined}
-            accent={p.kpis.tasksDue > 0}
-          />
-          <Kpi
-            label="Empresas nuevas"
-            value={String(p.kpis.newCompanies)}
-            hint="este mes"
-            href={p.access.companies ? `/${p.tenantSlug}/companies` : undefined}
-          />
-        </div>
-
         {/* Assistant */}
-        <div className="relative flex flex-col rounded-2xl border border-border/70 bg-background h-[clamp(460px,calc(100vh-260px),720px)] overflow-hidden">
+        <div className="relative flex flex-col rounded-2xl border border-border/70 bg-background h-[calc(100dvh-180px)] min-h-[420px] xl:h-auto xl:flex-1 xl:min-h-[380px] overflow-hidden">
           <div className="flex items-center justify-between px-5 h-12 border-b border-border/60">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Sparkles size={15} className="text-[#2f6bff]" /> Asistente
@@ -214,7 +191,7 @@ export function HomeClient(p: Props) {
             </div>
           ) : (
             <>
-              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-5">
+              <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-5">
                 {messages.length === 0 && (
                   <div className="h-full flex flex-col items-center justify-center text-center py-10">
                     <p className="text-sm text-muted-foreground mb-4">Pregunta lo que quieras sobre tus clientes, oportunidades y tareas.</p>
@@ -256,7 +233,6 @@ export function HomeClient(p: Props) {
                     <Loader2 size={14} className="animate-spin" /> Consultando tu CRM…
                   </div>
                 )}
-                <div ref={endRef} />
               </div>
               <form
                 onSubmit={(e) => {
@@ -292,7 +268,7 @@ export function HomeClient(p: Props) {
         </div>
       </div>
 
-      <aside className="w-full xl:w-[340px] shrink-0 space-y-8">
+      <aside className="w-full xl:w-[340px] shrink-0 space-y-8 xl:min-h-0 xl:overflow-y-auto">
         {p.access.tasks && (
         <section>
           <div className="flex items-center justify-between mb-3">
@@ -365,24 +341,6 @@ export function HomeClient(p: Props) {
         </section>
       </aside>
     </div>
-  );
-}
-
-function Kpi({ label, value, hint, href, accent }: { label: string; value: string; hint: string; href?: string; accent?: boolean }) {
-  const body = (
-    <>
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={cn("text-xl font-semibold mt-1.5 tabular-nums", accent && "text-red-600")}>{value}</div>
-      <div className="text-[11px] text-muted-foreground mt-0.5">{hint}</div>
-    </>
-  );
-  // Sections the member can't open are shown without a link (it would 404).
-  return href ? (
-    <Link href={href} className="rounded-xl border border-border/60 p-4 hover:bg-muted/30 transition-colors">
-      {body}
-    </Link>
-  ) : (
-    <div className="rounded-xl border border-border/60 p-4">{body}</div>
   );
 }
 

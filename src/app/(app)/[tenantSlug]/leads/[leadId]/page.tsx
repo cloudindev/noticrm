@@ -1,4 +1,5 @@
 import React from "react";
+import { isAiReady } from "@/features/ai/providers/types";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { ownerScope, permissionsFor, requirePageContext } from "@/lib/tenant";
@@ -58,6 +59,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
 
   return (
     <LeadRecord
+      aiReady={isAiReady(ctx.tenant)}
       tenantSlug={tenantSlug}
       lead={JSON.parse(JSON.stringify(fields))}
       company={company ? { id: company.id, name: company.name, logoUrl: company.logoUrl, sector: company.sector, city: company.addressCity } : null}

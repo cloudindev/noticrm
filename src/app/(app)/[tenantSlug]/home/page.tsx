@@ -1,10 +1,8 @@
 import React from "react";
-import { startOfMonth } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { canAccess, isAdmin, ownerScope, requirePageContext } from "@/lib/tenant";
 import type { Prisma } from "@prisma/client";
 import { getActivities, getTasks, resolveRecordNames } from "@/lib/queries";
-import { OPEN_STAGES } from "@/features/leads/constants";
 import { HomeClient } from "@/features/ai/components/home-client";
 import { GettingStarted } from "@/features/onboarding/components/getting-started";
 
@@ -40,21 +38,8 @@ export default async function HomePage({ params }: { params: Promise<{ tenantSlu
     activityWhere = { OR: owned };
   }
 
-  const [open, wonMonth, tasks, tasksDue, activities, chats, newCompanies] = await Promise.all([
-    leadsOk
-      ? prisma.lead.aggregate({ where: { tenantId: t.id, ...scope, status: { in: OPEN_STAGES } }, _sum: { value: true }, _count: { _all: true } })
-      : null,
-    leadsOk
-      ? prisma.lead.aggregate({
-          where: { tenantId: t.id, ...scope, status: "WON", closedAt: { gte: startOfMonth(new Date()) } },
-          _sum: { value: true },
-          _count: { _all: true },
-        })
-      : null,
+  const [tasks, activities, chats] = await Promise.all([
     tasksOk ? getTasks(t.id, { assigneeId: ctx.userId, status: { not: "COMPLETED" } }, 8) : [],
-    tasksOk
-      ? prisma.task.count({ where: { tenantId: t.id, assigneeId: ctx.userId, status: { not: "COMPLETED" }, dueDate: { lte: new Date() } } })
-      : 0,
     getActivities(t.id, activityWhere, 30).then((rows) => {
       // The same event can be logged on several records (e.g. an email on the person and the deal).
       const seen = new Set<string>();
@@ -71,7 +56,6 @@ export default async function HomePage({ params }: { params: Promise<{ tenantSlu
       take: 8,
       select: { id: true, title: true },
     }),
-    canAccess(m, "companies") ? prisma.company.count({ where: { tenantId: t.id, ...scope, createdAt: { gte: startOfMonth(new Date()) } } }) : 0,
   ]);
   const nameOf = await resolveRecordNames(t.id, activities.map((a) => ({ type: a.entityType, id: a.entityId })));
   const recordNames = Object.fromEntries(
@@ -97,14 +81,6 @@ export default async function HomePage({ params }: { params: Promise<{ tenantSlu
       chats={chats}
       tasks={tasks}
       activities={activities}
-      kpis={{
-        openCount: open?._count._all ?? 0,
-        openValue: open?._sum.value ?? 0,
-        wonCount: wonMonth?._count._all ?? 0,
-        wonValue: wonMonth?._sum.value ?? 0,
-        tasksDue,
-        newCompanies,
-      }}
     />
   );
 }

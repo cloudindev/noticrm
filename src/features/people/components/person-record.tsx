@@ -36,6 +36,8 @@ interface Props {
   permissions: Permissions;
   /** Neighbours in the default list order, used when the user did not come from the list. */
   nav: RecordNeighbours;
+  /** The workspace has AI configured: the email composer offers «Redactar con IA». */
+  aiReady?: boolean;
 }
 
 export function PersonRecord(p: Props) {
@@ -230,6 +232,7 @@ export function PersonRecord(p: Props) {
         defaultTo={(values.email as string) ?? ""}
         personId={p.person.id}
         companyId={p.company?.id ?? null}
+        aiReady={p.aiReady}
       />
     </>
   );
