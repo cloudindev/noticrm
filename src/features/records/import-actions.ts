@@ -180,7 +180,8 @@ export async function importRecords(tenantSlug: string, entityType: string, rows
         await logActivity({ tenantId: ctx.tenant.id, entityType: "PERSON", entityId: rec.id, type: "CREATED", actorId: ctx.userId, summary: "importó el contacto desde CSV" });
       } else {
         const stage =
-          LEAD_STAGES.find((s) => norm(s.id) === norm(r.status ?? "") || norm(s.label) === norm(r.status ?? "")) ?? LEAD_STAGES[0];
+          LEAD_STAGES.find((s) => norm(s.id) === norm(r.status ?? "") || norm(s.label) === norm(r.status ?? "")) ??
+          LEAD_STAGES.find((s) => s.id === "PROSPECTING")!;
         const value = r.value ? parseAmount(r.value) : null;
         const due = r.dueDate ? new Date(r.dueDate) : null;
         const rec = await prisma.lead.create({

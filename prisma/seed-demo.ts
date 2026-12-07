@@ -74,7 +74,7 @@ const LEADS: { name: string; company: string; person?: number; status: string; v
   { name: "Campaña lanzamiento temporada", company: "disney", person: 4, status: "QUALIFIED", value: 64000, due: 35, source: "Web", owner: 0, createdDaysAgo: 14 },
   { name: "Plataforma de reservas corporativas", company: "united", person: 6, status: "PROSPECTING", value: 27000, due: 70, source: "Outbound", owner: 1, createdDaysAgo: 5 },
   { name: "Autoconsumo solar para oficinas", company: "holaluz", person: 20, status: "PROPOSAL", value: 12800, due: 15, source: "Inbound", owner: 2, createdDaysAgo: 26 },
-  { name: "Gestión de anfitriones premium", company: "airbnb", person: 9, status: "PROSPECTING", value: 33000, due: 80, source: "Web", owner: 0, createdDaysAgo: 3 },
+  { name: "Gestión de anfitriones premium", company: "airbnb", person: 9, status: "LEAD", value: 33000, due: 80, source: "Web", owner: 0, createdDaysAgo: 3 },
   { name: "Portal de proveedores", company: "inditex", person: 16, status: "WON", value: 54000, due: -10, source: "Referido", owner: 0, createdDaysAgo: 75, closedDaysAgo: 8 },
   { name: "Consultoría de onboarding RRHH", company: "factorial", person: 19, status: "WON", value: 9600, due: -20, source: "Partner", owner: 1, createdDaysAgo: 50, closedDaysAgo: 18 },
   { name: "Analítica de clientes retail", company: "lvmh", person: 10, status: "WON", value: 71000, due: -40, source: "Evento", owner: 2, createdDaysAgo: 120, closedDaysAgo: 41 },
@@ -83,8 +83,8 @@ const LEADS: { name: string; company: string; person?: number; status: string; v
   { name: "Ampliación usuarios logística", company: "mercadona", person: 12, status: "PROSPECTING", value: 8400, due: 45, source: "Inbound", owner: 2, createdDaysAgo: 2 },
 ];
 
-const PROB: Record<string, number> = { PROSPECTING: 10, QUALIFIED: 30, PROPOSAL: 50, NEGOTIATION: 75, WON: 100, LOST: 0 };
-const STAGE_LABEL: Record<string, string> = { PROSPECTING: "Prospección", QUALIFIED: "Cualificada", PROPOSAL: "Propuesta enviada", NEGOTIATION: "Negociación", WON: "Ganada", LOST: "Perdida" };
+const PROB: Record<string, number> = { LEAD: 5, PROSPECTING: 10, QUALIFIED: 30, PROPOSAL: 50, NEGOTIATION: 75, WON: 100, LOST: 0 };
+const STAGE_LABEL: Record<string, string> = { LEAD: "Lead", PROSPECTING: "Prospección", QUALIFIED: "Cualificada", PROPOSAL: "Propuesta enviada", NEGOTIATION: "Negociación", WON: "Ganada", LOST: "Perdida" };
 
 async function main() {
   // Run `npm run seed` first: it creates the acme-corp workspace and admin user.

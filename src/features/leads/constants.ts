@@ -1,6 +1,8 @@
-export type StageId = "PROSPECTING" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
+export type StageId = "LEAD" | "PROSPECTING" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
 
 export const LEAD_STAGES: { id: StageId; label: string; color: string; probability: number }[] = [
+  // Incoming, not yet worked (e.g. web form submissions).
+  { id: "LEAD", label: "Lead", color: "bg-sky-400", probability: 5 },
   { id: "PROSPECTING", label: "Prospección", color: "bg-blue-500", probability: 10 },
   { id: "QUALIFIED", label: "Cualificada", color: "bg-purple-500", probability: 30 },
   { id: "PROPOSAL", label: "Propuesta enviada", color: "bg-orange-500", probability: 50 },
@@ -10,7 +12,7 @@ export const LEAD_STAGES: { id: StageId; label: string; color: string; probabili
 ];
 
 export const PIPELINE_STAGES: StageId[] = LEAD_STAGES.map((s) => s.id);
-export const OPEN_STAGES: StageId[] = ["PROSPECTING", "QUALIFIED", "PROPOSAL", "NEGOTIATION"];
+export const OPEN_STAGES: StageId[] = ["LEAD", "PROSPECTING", "QUALIFIED", "PROPOSAL", "NEGOTIATION"];
 
 export const stageLabel = (id: string) => LEAD_STAGES.find((s) => s.id === id)?.label ?? id;
 export const stageColor = (id: string) => LEAD_STAGES.find((s) => s.id === id)?.color ?? "bg-zinc-400";

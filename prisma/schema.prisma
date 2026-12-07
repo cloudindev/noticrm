@@ -347,7 +347,7 @@ model Lead {
   companyId   String?
   personId    String?
   name        String
-  status      String    @default("PROSPECTING") // PROSPECTING, QUALIFIED, PROPOSAL, NEGOTIATION, WON, LOST
+  status      String    @default("PROSPECTING") // LEAD, PROSPECTING, QUALIFIED, PROPOSAL, NEGOTIATION, WON, LOST
   source      String?
   value       Float?
   currency    String    @default("EUR")

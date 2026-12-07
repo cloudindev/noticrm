@@ -3,7 +3,7 @@ import { isStage, LEAD_STAGES, OPEN_STAGES, PIPELINE_STAGES, stageColor, stageLa
 
 describe("lead stages", () => {
   it("defines the pipeline in order with increasing probability up to WON", () => {
-    expect(PIPELINE_STAGES).toEqual(["PROSPECTING", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON", "LOST"]);
+    expect(PIPELINE_STAGES).toEqual(["LEAD", "PROSPECTING", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON", "LOST"]);
     const open = LEAD_STAGES.filter((s) => OPEN_STAGES.includes(s.id)).map((s) => s.probability);
     expect(open).toEqual([...open].sort((a, b) => a - b));
     expect(stageProbability("WON")).toBe(100);

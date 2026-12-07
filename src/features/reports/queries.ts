@@ -31,7 +31,7 @@ export function periodStart(period: Period, now = new Date()): Date | null {
 }
 
 /** Order used by the conversion funnel (LOST is not a step). */
-const FUNNEL_STEPS: StageId[] = ["PROSPECTING", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON"];
+const FUNNEL_STEPS: StageId[] = ["LEAD", "PROSPECTING", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON"];
 
 export type ReportData = Awaited<ReturnType<typeof getReport>>;
 
