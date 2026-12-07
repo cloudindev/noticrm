@@ -52,7 +52,6 @@ const MODULES: Mod[] = [
     ),
     brandLogo: true,
     available: true,
-    badge: "Nuevo",
     features: ["Facturas y rectificativas", "Presupuestos con portada", "Registro encadenado (SHA-256)"],
   },
   {
@@ -89,7 +88,6 @@ const MODULES: Mod[] = [
     icon: <ChatGptLogo className="size-[46px] rounded-[13px]" />,
     brandLogo: true,
     available: true,
-    badge: "Nuevo",
     features: ["Resumen del día y brief de oportunidades", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
   },
   {
@@ -105,7 +103,6 @@ const MODULES: Mod[] = [
     ),
     brandLogo: true,
     available: true,
-    badge: "Nuevo",
     features: ["Plugin gratuito CF7 to Webhook", "Sin contactos duplicados", "Responsable asignado automáticamente"],
   },
   {
@@ -117,7 +114,6 @@ const MODULES: Mod[] = [
     icon: <AiAppLogo app="claude" className="size-[46px] rounded-[13px]" />,
     brandLogo: true,
     available: true,
-    badge: "Nuevo",
     features: ["Conector personalizado de Claude y Claude Code", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
   },
   {
@@ -129,7 +125,6 @@ const MODULES: Mod[] = [
     icon: <AiAppLogo app="gemini" className="size-[46px] rounded-[13px]" />,
     brandLogo: true,
     available: true,
-    badge: "Nuevo",
     features: ["Gemini CLI y clientes MCP", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
   },
   {
