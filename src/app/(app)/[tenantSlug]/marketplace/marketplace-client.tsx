@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { setBillingModule } from "@/features/invoicing/actions";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
+import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
 import { GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 
 const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Prospectos"];
@@ -108,6 +109,30 @@ const MODULES: Mod[] = [
     features: ["Plugin gratuito CF7 to Webhook", "Sin contactos duplicados", "Responsable asignado automáticamente"],
   },
   {
+    id: "claude",
+    title: "Claude",
+    description:
+      "Gestiona tus ventas desde Claude: consulta y actualiza empresas, contactos, oportunidades, tareas, emails y facturación como conector de Claude.",
+    category: "Integraciones",
+    icon: <AiAppLogo app="claude" className="size-[46px] rounded-[13px]" />,
+    brandLogo: true,
+    available: true,
+    badge: "Nuevo",
+    features: ["Conector personalizado de Claude y Claude Code", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
+  },
+  {
+    id: "gemini",
+    title: "Gemini",
+    description:
+      "Gestiona tus ventas desde Gemini: consulta y actualiza tu CRM desde Gemini CLI y otros clientes de Gemini con servidores MCP.",
+    category: "Integraciones",
+    icon: <AiAppLogo app="gemini" className="size-[46px] rounded-[13px]" />,
+    brandLogo: true,
+    available: true,
+    badge: "Nuevo",
+    features: ["Gemini CLI y clientes MCP", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
+  },
+  {
     id: "google",
     title: "Google Workspace",
     description: "Sincroniza tus correos electrónicos, calendario y contactos de Workspace automáticamente.",
@@ -176,6 +201,7 @@ export function MarketplaceClient({
   esign,
   cf7Installed,
   chatgptInstalled = false,
+  aiApps = { claude: false, gemini: false },
 }: {
   tenantSlug: string;
   billingInstalled: boolean;
@@ -184,13 +210,15 @@ export function MarketplaceClient({
   esign: { configured: boolean; enabled: boolean };
   cf7Installed: boolean;
   chatgptInstalled?: boolean;
+  /** Claude / Gemini apps installed here. */
+  aiApps?: { claude: boolean; gemini: boolean };
 }) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeCategory, setActiveCategory] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
 
-  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled) || (m.id === "cf7" && cf7Installed) || (m.id === "chatgpt" && chatgptInstalled) || m.id === "docs";
+  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled) || (m.id === "cf7" && cf7Installed) || (m.id === "chatgpt" && chatgptInstalled) || (m.id === "claude" && aiApps.claude) || (m.id === "gemini" && aiApps.gemini) || m.id === "docs";
   const esignSettings = `/${tenantSlug}/settings/modules/docufirma`;
 
   const toggle = async (m: Mod) => {
@@ -332,9 +360,9 @@ export function MarketplaceClient({
                     >
                       Abrir <ArrowRight size={13} />
                     </Link>
-                  ) : mod.id === "chatgpt" ? (
+                  ) : mod.id === "chatgpt" || mod.id === "claude" || mod.id === "gemini" ? (
                     <Link
-                      href={`/${tenantSlug}/settings/modules/chatgpt`}
+                      href={`/${tenantSlug}/settings/modules/${mod.id}`}
                       className={cn(
                         "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[0.8rem] font-medium",
                         isInstalled ? "border border-border/60 hover:bg-muted" : "bg-[#2f6bff] text-white hover:bg-[#1a55e8]"

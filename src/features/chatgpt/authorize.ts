@@ -1,5 +1,6 @@
 import "server-only";
 import { findClient, isValidRedirectUri } from "./oauth";
+import { appFromResource, type AiApp } from "./apps";
 
 export type AuthorizeRequest = {
   clientId: string;
@@ -8,6 +9,8 @@ export type AuthorizeRequest = {
   codeChallenge: string;
   state: string | null;
   resource: string | null;
+  /** The AI app (ChatGPT, Claude, Gemini) the grant is for. */
+  app: AiApp;
 };
 
 /**
@@ -35,6 +38,14 @@ export async function parseAuthorizeRequest(p: Record<string, string | undefined
     return back("invalid_request", "Se requiere PKCE con code_challenge_method=S256");
   return {
     ok: true,
-    req: { clientId, clientName: client.name, redirectUri, codeChallenge: p.code_challenge, state: p.state ?? null, resource: p.resource ?? null },
+    req: {
+      clientId,
+      clientName: client.name,
+      redirectUri,
+      codeChallenge: p.code_challenge,
+      state: p.state ?? null,
+      resource: p.resource ?? null,
+      app: appFromResource(p.resource, client.name),
+    },
   };
 }

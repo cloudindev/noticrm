@@ -5,9 +5,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/tenant";
 import { parseAuthorizeRequest } from "@/features/chatgpt/authorize";
-import { isChatGptInstalled } from "@/features/chatgpt/oauth";
+import { AI_APPS, isAppInstalled } from "@/features/chatgpt/apps";
 import { decideAuthorization } from "@/features/chatgpt/authorize-actions";
-import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
+import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
 
 export const metadata = { title: "Conectar con NotiCRM" };
 export const dynamic = "force-dynamic";
@@ -28,14 +28,16 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
   const memberships = parsed.ok
     ? await prisma.membership.findMany({ where: { userId: session.user.id }, include: { tenant: true }, orderBy: { createdAt: "asc" } })
     : [];
-  const options = memberships.map((m) => ({ id: m.tenantId, name: m.tenant.name, slug: m.tenant.slug, installed: isChatGptInstalled(m.tenant), admin: isAdmin(m) }));
+  const app = parsed.ok ? parsed.req.app : "chatgpt";
+  const appName = AI_APPS[app].name;
+  const options = memberships.map((m) => ({ id: m.tenantId, name: m.tenant.name, slug: m.tenant.slug, installed: isAppInstalled(m.tenant, app), admin: isAdmin(m) }));
   const firstReady = options.find((o) => o.installed);
 
   return (
     <div className="min-h-dvh flex items-center justify-center bg-muted/30 p-4">
       <div className="w-full max-w-md rounded-2xl border border-border/70 bg-background p-6 shadow-sm">
         <div className="flex items-center justify-center gap-3 mb-5">
-          <ChatGptLogo className="size-10" />
+          <AiAppLogo app={app} className="size-10 rounded-xl" />
           <span className="text-muted-foreground">⇄</span>
           <span className="flex size-10 items-center justify-center rounded-xl bg-foreground text-background text-sm font-bold">N/</span>
         </div>
@@ -70,9 +72,9 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
                     <span className="block text-sm font-medium">{o.name}</span>
                     {!o.installed && (
                       <span className="block text-xs text-muted-foreground">
-                        La app ChatGPT no está instalada.{" "}
+                        La app {appName} no está instalada.{" "}
                         {o.admin ? (
-                          <Link href={`/${o.slug}/settings/modules/chatgpt`} className="text-[#2f6bff] hover:underline" target="_blank">
+                          <Link href={`/${o.slug}/settings/modules/${app}`} className="text-[#2f6bff] hover:underline" target="_blank">
                             Instalarla en el Marketplace
                           </Link>
                         ) : (
@@ -85,7 +87,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
               ))}
             </fieldset>
             <p className="text-xs text-muted-foreground">
-              Puedes desconectarla cuando quieras en Ajustes → Módulos → ChatGPT. Solo se redirigirá a <span className="font-medium">{new URL(parsed.req.redirectUri).host}</span>.
+              Puedes desconectarla cuando quieras en Ajustes → Módulos → {appName}. Solo se redirigirá a <span className="font-medium">{new URL(parsed.req.redirectUri).host}</span>.
             </p>
             <div className="flex gap-2">
               <button type="submit" name="decision" value="deny" className="h-10 flex-1 rounded-lg border border-border text-sm font-medium hover:bg-muted">

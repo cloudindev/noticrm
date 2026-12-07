@@ -26,6 +26,7 @@ import { PLAN, TRIAL_DAYS, formatEuros } from "@/features/billing/plans";
 import { cn } from "@/lib/utils";
 import { GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
+import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 import { ProductPreview } from "./_components/product-preview";
 import { AiChatMock, ForecastMini, InvoiceMock, SignatureMock, TimelineMini } from "./_components/visuals";
@@ -198,6 +199,22 @@ const MODULES: Module[] = [
     category: "Integraciones",
     text: "Consulta y actualiza tu CRM desde ChatGPT, con tus mismos permisos.",
     logo: <ChatGptLogo className="size-10 rounded-[11px]" />,
+    brandMark: true,
+    available: true,
+  },
+  {
+    title: "Claude",
+    category: "Integraciones",
+    text: "Tu CRM como conector de Claude y Claude Code, con tus mismos permisos.",
+    logo: <AiAppLogo app="claude" className="size-10 rounded-[11px]" />,
+    brandMark: true,
+    available: true,
+  },
+  {
+    title: "Gemini",
+    category: "Integraciones",
+    text: "Consulta y actualiza tu CRM desde Gemini CLI y clientes MCP de Gemini.",
+    logo: <AiAppLogo app="gemini" className="size-10 rounded-[11px]" />,
     brandMark: true,
     available: true,
   },

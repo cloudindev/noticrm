@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: m.prisma }));
 
 import { authenticateBearer, exchangeCode, isValidRedirectUri, refreshTokens, verifyPkce } from "@/features/chatgpt/oauth";
+import { appFromResource } from "@/features/chatgpt/apps";
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 const verifier = "a".repeat(43) + "-._~xyz";
@@ -71,7 +72,7 @@ describe("ChatGPT OAuth", () => {
   });
 
   it("bearer tokens stop working when the app is uninstalled or the user leaves the workspace", async () => {
-    const row = { id: "tk", userId: "u1", tenantId: "t1", revokedAt: null, accessExpiresAt: new Date(Date.now() + 1e6), lastUsedAt: new Date(), user: { id: "u1", name: "Luis", email: "l@x.es" }, tenant: { id: "t1", slug: "acme", modules: ["chatgpt"] } };
+    const row = { id: "tk", app: "chatgpt", userId: "u1", tenantId: "t1", revokedAt: null, accessExpiresAt: new Date(Date.now() + 1e6), lastUsedAt: new Date(), user: { id: "u1", name: "Luis", email: "l@x.es" }, tenant: { id: "t1", slug: "acme", modules: ["chatgpt"] } };
     m.prisma.oAuthToken.findUnique.mockResolvedValue(row);
     m.prisma.membership.findFirst.mockResolvedValue({ id: "m1" });
     expect(await authenticateBearer("Bearer ncrm_at_x")).toMatchObject({ user: { id: "u1" }, tenant: { slug: "acme" } });
@@ -84,5 +85,24 @@ describe("ChatGPT OAuth", () => {
     expect(await authenticateBearer("Bearer ncrm_at_x")).toBeNull();
     m.prisma.oAuthToken.findUnique.mockResolvedValue({ ...row, revokedAt: new Date() });
     expect(await authenticateBearer("Bearer ncrm_at_x")).toBeNull();
+  });
+
+  it("a token only works on its own app's endpoint, while that app is installed", async () => {
+    const row = { id: "tk", app: "claude", userId: "u1", tenantId: "t1", revokedAt: null, accessExpiresAt: new Date(Date.now() + 1e6), lastUsedAt: new Date(), user: { id: "u1", name: "L", email: "l@x.es" }, tenant: { id: "t1", slug: "acme", modules: ["chatgpt", "claude"] } };
+    m.prisma.oAuthToken.findUnique.mockResolvedValue(row);
+    m.prisma.membership.findFirst.mockResolvedValue({ id: "m1" });
+    expect(await authenticateBearer("Bearer ncrm_at_x", "claude")).not.toBeNull();
+    expect(await authenticateBearer("Bearer ncrm_at_x", "chatgpt")).toBeNull();
+    m.prisma.oAuthToken.findUnique.mockResolvedValue({ ...row, tenant: { ...row.tenant, modules: ["chatgpt"] } });
+    expect(await authenticateBearer("Bearer ncrm_at_x", "claude")).toBeNull();
+  });
+
+  it("tells which app an authorization is for", () => {
+    expect(appFromResource("https://www.noticrm.com/api/mcp/claude", "x")).toBe("claude");
+    expect(appFromResource("https://www.noticrm.com/api/mcp/gemini/", "x")).toBe("gemini");
+    expect(appFromResource("https://www.noticrm.com/api/mcp", "Claude")).toBe("chatgpt");
+    expect(appFromResource(null, "Claude")).toBe("claude");
+    expect(appFromResource(null, "Gemini CLI MCP Client")).toBe("gemini");
+    expect(appFromResource(undefined, "ChatGPT")).toBe("chatgpt");
   });
 });

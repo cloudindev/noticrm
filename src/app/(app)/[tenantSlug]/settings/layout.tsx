@@ -3,6 +3,7 @@ import { isAdmin, requirePageContext } from "@/lib/tenant";
 import { SettingsSidebar } from "./components/settings-sidebar";
 import { isCf7Installed } from "@/features/webforms/server";
 import { isChatGptInstalled } from "@/features/chatgpt/oauth";
+import { isAppInstalled } from "@/features/chatgpt/apps";
 import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
 
 export default async function SettingsLayoutWrapper({
@@ -19,6 +20,8 @@ export default async function SettingsLayoutWrapper({
     esign: isDocuFirmaActive(await getDocuFirmaRow(ctx.tenant.id)),
     cf7: isCf7Installed(ctx.tenant),
     chatgpt: isChatGptInstalled(ctx.tenant),
+    claude: isAppInstalled(ctx.tenant, "claude"),
+    gemini: isAppInstalled(ctx.tenant, "gemini"),
   };
 
   return (

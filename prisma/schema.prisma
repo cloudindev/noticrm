@@ -843,7 +843,7 @@ model LeadDocument {
   @@index([tenantId, companyId])
 }
 
-// ------------------------------ ChatGPT app (OAuth 2.1 + MCP) ------------------------------
+// ------------------------- AI apps: ChatGPT, Claude, Gemini (OAuth 2.1 + MCP) -------------------------
 // NotiCRM is the OAuth authorization server for its MCP endpoint (/api/mcp). Clients register
 // dynamically (RFC 7591, as ChatGPT does), users approve access to one workspace, and tokens are
 // stored only as SHA-256 hashes.
@@ -870,6 +870,8 @@ model OAuthCode {
   codeChallenge String
   scope         String
   resource      String?
+  // Which AI app the grant is for (chatgpt, claude, gemini): each has its own MCP URL and module.
+  app           String    @default("chatgpt")
   expiresAt     DateTime
   usedAt        DateTime?
 
@@ -888,6 +890,7 @@ model OAuthToken {
   userId           String
   tenantId         String
   scope            String
+  app              String    @default("chatgpt")
   accessExpiresAt  DateTime
   refreshExpiresAt DateTime?
   revokedAt        DateTime?
@@ -899,6 +902,6 @@ model OAuthToken {
 
   createdAt DateTime @default(now())
 
-  @@index([tenantId])
+  @@index([tenantId, app])
   @@index([userId])
 }

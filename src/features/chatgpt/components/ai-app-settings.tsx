@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Copy, Loader2, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { revokeChatGptConnection, setChatGptModule } from "../actions";
-import { ChatGptLogo } from "./chatgpt-logo";
+import { revokeAiAppConnection, setAiAppModule } from "../actions";
+import { AiAppLogo } from "./app-logo";
+import { AI_APPS, type AiApp } from "../apps";
+import { APP_CONTENT, boldSegments } from "../app-content";
 import { ClientDate } from "@/features/emails/components/client-date";
 
-export type ChatGptConnection = { id: string; app: string; user: string; mine: boolean; lastUsedAt: string };
+export type AiAppConnection = { id: string; app: string; user: string; mine: boolean; lastUsedAt: string };
 
 const SKILLS = [
   ["Resumen del día", "Tareas, oportunidades que cierran pronto, facturas vencidas y tus 3 prioridades."],
@@ -29,37 +31,48 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function ChatGptSettings({
+const Bold = ({ text }: { text: string }) => (
+  <>
+    {boldSegments(text).map((p, i) => (p.bold ? <span key={i} className="font-medium">{p.text}</span> : <React.Fragment key={i}>{p.text}</React.Fragment>))}
+  </>
+);
+
+export function AiAppSettings({
+  app,
   tenantSlug,
   installed,
   isAdmin,
   mcpUrl,
   connections,
 }: {
+  app: AiApp;
   tenantSlug: string;
   installed: boolean;
   isAdmin: boolean;
   mcpUrl: string;
-  connections: ChatGptConnection[];
+  connections: AiAppConnection[];
 }) {
+  const name = AI_APPS[app].name;
+  const content = APP_CONTENT[app];
+  const snippet = content.snippet?.replace("{url}", mcpUrl);
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   const toggle = async () => {
-    if (installed && !confirm("¿Desinstalar la app ChatGPT? Se desconectarán todas las cuentas de ChatGPT de este espacio de trabajo.")) return;
+    if (installed && !confirm(`¿Desinstalar la app ${name}? Se desconectarán todas las cuentas de ${name} de este espacio de trabajo.`)) return;
     setBusy(true);
-    const res = await setChatGptModule(tenantSlug, !installed);
+    const res = await setAiAppModule(tenantSlug, app, !installed);
     setBusy(false);
     if ("error" in res) return toast.error(res.error);
     toast.success(installed ? "App desinstalada" : "App instalada");
     router.refresh();
   };
 
-  const copy = async () => {
+  const copy = async (text: string = mcpUrl) => {
     try {
-      await navigator.clipboard.writeText(mcpUrl);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -67,10 +80,10 @@ export function ChatGptSettings({
     }
   };
 
-  const revoke = async (c: ChatGptConnection) => {
+  const revoke = async (c: AiAppConnection) => {
     if (!confirm(`¿Desconectar ${c.app} de ${c.user}?`)) return;
     setRevoking(c.id);
-    const res = await revokeChatGptConnection(tenantSlug, c.id);
+    const res = await revokeAiAppConnection(tenantSlug, c.id);
     setRevoking(null);
     if ("error" in res) return toast.error(res.error);
     toast.success("Desconectado");
@@ -80,10 +93,10 @@ export function ChatGptSettings({
   return (
     <div className="space-y-9">
       <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border/60 p-5">
-        <ChatGptLogo className="size-14 rounded-2xl" />
+        <AiAppLogo app={app} className="size-14 rounded-2xl" />
         <div className="min-w-0 flex-1">
-          <div className="text-lg font-semibold">ChatGPT</div>
-          <div className="text-sm text-muted-foreground">Gestiona tus ventas desde ChatGPT</div>
+          <div className="text-lg font-semibold">{name}</div>
+          <div className="text-sm text-muted-foreground">{content.tagline}</div>
         </div>
         {isAdmin ? (
           <Button onClick={toggle} disabled={busy} variant={installed ? "outline" : "default"} className={installed ? "" : "bg-[#2f6bff] hover:bg-[#1a55e8] text-white"}>
@@ -96,24 +109,15 @@ export function ChatGptSettings({
 
       <Section title="Visión general">
         <div className="space-y-3 text-[14px] leading-relaxed text-muted-foreground">
-          <p>Accede a tu CRM directamente desde ChatGPT: empresas, contactos, oportunidades, tareas, emails y facturación de cada cuenta.</p>
-          <p>
-            Trabaja con tus datos en vivo de NotiCRM para que el pipeline no se pare. Los registros aparecen como tarjetas de NotiCRM dentro del chat, así ves cómo va todo sin
-            cambiar de pestaña.
-          </p>
-          <p>La app incluye habilidades comerciales listas para usar: resumen del día, preparación de reuniones, previsión, revisión del pipeline y seguimientos.</p>
-          <p>Los permisos de NotiCRM se mantienen: ChatGPT solo ve y cambia lo mismo que tú, y solo en el espacio de trabajo que elijas al conectar.</p>
+          {content.overview.map((t) => (
+            <p key={t}>{t}</p>
+          ))}
         </div>
       </Section>
 
       <Section title="Cómo funciona">
         <div className="grid gap-3 sm:grid-cols-2">
-          {[
-            ["Pregunta por cualquier registro", "«Enséñame lo que tengo de Mercadona» o «¿quién es Chiara de Zanotta?»: ChatGPT busca en NotiCRM y te lo muestra en una tarjeta con enlace a la ficha."],
-            ["Crea y actualiza sin salir del chat", "Empresas, contactos, oportunidades, tareas, notas, presupuestos y facturas. Pasa oportunidades de fase o registra cobros en una frase."],
-            ["Cierra el día en una petición", "Revisa la actividad del día, propone cambios en el pipeline, programa tareas de seguimiento y redacta las respuestas."],
-            ["Adelántate a la previsión", "Pregunta qué cierra este mes, qué está en riesgo o cómo va cada responsable: ChatGPT saca los números de NotiCRM."],
-          ].map(([t, d]) => (
+          {content.howItWorks.map(([t, d]) => (
             <div key={t} className="rounded-xl border border-border/60 p-4">
               <div className="text-sm font-medium">{t}</div>
               <div className="mt-1 text-[13px] text-muted-foreground">{d}</div>
@@ -131,7 +135,7 @@ export function ChatGptSettings({
           </ul>
         </div>
         <p className="text-[13px] text-muted-foreground">
-          Antes de eliminar, emitir una factura o enviar un email, ChatGPT te pedirá confirmación. Todo queda registrado en la actividad de NotiCRM a tu nombre.
+          Antes de eliminar, emitir una factura o enviar un email, {name} te pedirá confirmación. Todo queda registrado en la actividad de NotiCRM a tu nombre.
         </p>
       </Section>
 
@@ -140,39 +144,39 @@ export function ChatGptSettings({
           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">URL del servidor (MCP)</div>
           <div className="flex items-center gap-2">
             <code className="flex-1 truncate rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-[13px]">{mcpUrl}</code>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={copy}>
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => copy()}>
               {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copiada" : "Copiar"}
             </Button>
           </div>
         </div>
         <ol className="list-decimal space-y-1.5 pl-5 text-[14px]">
           {!installed && <li>{isAdmin ? "Pulsa «Instalar» arriba." : "Pide a un administrador que instale la app en este espacio de trabajo."}</li>}
-          <li>
-            En ChatGPT, abre <span className="font-medium">Ajustes → Aplicaciones</span> y crea una app nueva (en «Avanzado», activa el modo desarrollador si tu plan lo pide).
-          </li>
-          <li>
-            Ponle de nombre <span className="font-medium">NotiCRM</span>, pega la URL del servidor de arriba y elige autenticación <span className="font-medium">OAuth</span>.
-          </li>
-          <li>
-            Pulsa <span className="font-medium">Conectar</span> e inicia sesión en NotiCRM si te lo pide.
-          </li>
-          <li>
-            Elige este espacio de trabajo y pulsa <span className="font-medium">Confirmar</span>.
-          </li>
-          <li>Listo: menciona NotiCRM en el chat o pídele, por ejemplo, «Prepárame el resumen del día».</li>
+          {content.setup.map((step) => (
+            <li key={step}>
+              <Bold text={step} />
+            </li>
+          ))}
         </ol>
-        <p className="text-[12px] text-muted-foreground">Las apps con servidores propios en ChatGPT dependen de tu plan y de la configuración de tu organización en ChatGPT.</p>
+        {snippet && (
+          <div className="relative">
+            <pre className="overflow-x-auto rounded-lg border border-border/60 bg-muted/40 p-3 pr-20 font-mono text-[12px] leading-relaxed">{snippet}</pre>
+            <Button variant="outline" size="sm" className="absolute right-2 top-2 h-7 gap-1.5 bg-background" onClick={() => copy(snippet)}>
+              <Copy size={13} /> Copiar
+            </Button>
+          </div>
+        )}
+        <p className="text-[12px] text-muted-foreground">{content.note}</p>
       </Section>
 
       {installed && (
         <Section title={isAdmin ? "Conexiones activas" : "Tus conexiones"}>
           {connections.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">Todavía no hay ninguna cuenta de ChatGPT conectada.</p>
+            <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">Todavía no hay ninguna cuenta de {name} conectada.</p>
           ) : (
             <div className="divide-y divide-border/50 rounded-xl border border-border/60">
               {connections.map((c) => (
                 <div key={c.id} className="flex items-center gap-3 px-4 py-3">
-                  <ChatGptLogo className="size-8 rounded-lg" />
+                  <AiAppLogo app={app} className="size-8 rounded-lg" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">
                       {c.app} · {c.user}

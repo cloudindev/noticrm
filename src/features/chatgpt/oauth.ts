@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { AI_APPS, isAppInstalled, type AiApp } from "./apps";
 
 // OAuth 2.1 authorization server for the ChatGPT app (MCP at /api/mcp): dynamic client
 // registration, authorization code + PKCE (S256 only), refresh token rotation. Every secret
@@ -12,7 +13,7 @@ export const ACCESS_TTL_S = 60 * 60; // 1 hour
 export const REFRESH_TTL_S = 60 * 60 * 24 * 60; // 60 days
 const CODE_TTL_S = 5 * 60;
 
-export const isChatGptInstalled = (tenant: { modules: string[] }) => tenant.modules.includes(CHATGPT_MODULE);
+export const isChatGptInstalled = (tenant: { modules: string[] }) => isAppInstalled(tenant, "chatgpt");
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 const secret = (prefix: string) => `${prefix}_${randomBytes(32).toString("base64url")}`;
@@ -25,7 +26,7 @@ export function originOf(req: Request) {
   return `${proto}://${host}`;
 }
 
-export const mcpUrl = (origin: string) => `${origin.replace(/\/+$/, "")}/api/mcp`;
+export const mcpUrl = (origin: string, app: AiApp = "chatgpt") => `${origin.replace(/\/+$/, "")}${AI_APPS[app].path}`;
 
 export function authServerMetadata(origin: string) {
   return {
@@ -42,9 +43,9 @@ export function authServerMetadata(origin: string) {
   };
 }
 
-export function protectedResourceMetadata(origin: string) {
+export function protectedResourceMetadata(origin: string, app: AiApp = "chatgpt") {
   return {
-    resource: mcpUrl(origin),
+    resource: mcpUrl(origin, app),
     authorization_servers: [origin],
     scopes_supported: [OAUTH_SCOPE],
     bearer_methods_supported: ["header"],
@@ -82,7 +83,7 @@ export function verifyPkce(verifier: string, challenge: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function createAuthCode(input: { clientId: string; userId: string; tenantId: string; redirectUri: string; codeChallenge: string; resource: string | null }) {
+export async function createAuthCode(input: { clientId: string; userId: string; tenantId: string; redirectUri: string; codeChallenge: string; resource: string | null; app: AiApp }) {
   const code = secret("ncrm_code");
   await prisma.oAuthCode.create({
     data: {
@@ -94,13 +95,14 @@ export async function createAuthCode(input: { clientId: string; userId: string; 
       codeChallenge: input.codeChallenge,
       scope: OAUTH_SCOPE,
       resource: input.resource,
+      app: input.app,
       expiresAt: new Date(Date.now() + CODE_TTL_S * 1000),
     },
   });
   return code;
 }
 
-async function issueTokens(data: { clientId: string; userId: string; tenantId: string; scope: string }) {
+async function issueTokens(data: { clientId: string; userId: string; tenantId: string; scope: string; app: string }) {
   const access = secret("ncrm_at");
   const refresh = secret("ncrm_rt");
   await prisma.oAuthToken.create({
@@ -127,7 +129,7 @@ export async function exchangeCode(input: { code: string; clientId: string; redi
   if (row.clientId !== input.clientId) return { error: "invalid_grant", error_description: "El código no pertenece a este cliente" };
   if (row.redirectUri !== input.redirectUri) return { error: "invalid_grant", error_description: "redirect_uri no coincide" };
   if (!verifyPkce(input.codeVerifier, row.codeChallenge)) return { error: "invalid_grant", error_description: "code_verifier no válido" };
-  return issueTokens({ clientId: row.clientId, userId: row.userId, tenantId: row.tenantId, scope: row.scope });
+  return issueTokens({ clientId: row.clientId, userId: row.userId, tenantId: row.tenantId, scope: row.scope, app: row.app });
 }
 
 /** refresh_token grant with rotation: the old pair is revoked when a new one is issued. */
@@ -137,7 +139,7 @@ export async function refreshTokens(input: { refreshToken: string; clientId: str
   if (row.clientId !== input.clientId) return { error: "invalid_grant", error_description: "El token no pertenece a este cliente" };
   const revoked = await prisma.oAuthToken.updateMany({ where: { id: row.id, revokedAt: null }, data: { revokedAt: new Date() } });
   if (!revoked.count) return { error: "invalid_grant", error_description: "El token de renovación ya se ha usado" };
-  return issueTokens({ clientId: row.clientId, userId: row.userId, tenantId: row.tenantId, scope: row.scope });
+  return issueTokens({ clientId: row.clientId, userId: row.userId, tenantId: row.tenantId, scope: row.scope, app: row.app });
 }
 
 export async function revokeToken(token: string) {
@@ -146,10 +148,11 @@ export async function revokeToken(token: string) {
 }
 
 /**
- * Resolves a bearer token to its user and workspace. Fails if the token expired or was revoked, the
- * user left the workspace, or the ChatGPT app was uninstalled there.
+ * Resolves a bearer token to its user and workspace for one app's MCP endpoint. Fails if the token
+ * expired or was revoked, belongs to another app, the user left the workspace, or the app was
+ * uninstalled there.
  */
-export async function authenticateBearer(header: string | null) {
+export async function authenticateBearer(header: string | null, app: AiApp = "chatgpt") {
   const m = header?.match(/^Bearer\s+(\S+)$/i);
   if (!m) return null;
   const row = await prisma.oAuthToken.findUnique({
@@ -157,7 +160,7 @@ export async function authenticateBearer(header: string | null) {
     include: { user: { select: { id: true, name: true, email: true } }, tenant: true },
   });
   if (!row || row.revokedAt || row.accessExpiresAt < new Date()) return null;
-  if (!isChatGptInstalled(row.tenant)) return null;
+  if (row.app !== app || !isAppInstalled(row.tenant, app)) return null;
   const membership = await prisma.membership.findFirst({ where: { userId: row.userId, tenantId: row.tenantId }, select: { id: true } });
   if (!membership) return null;
   // Throttled "last used" for the connections list.

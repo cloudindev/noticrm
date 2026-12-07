@@ -8,8 +8,10 @@ import { FIELDS_BY_ENTITY, COMPANY_STATUS } from "@/features/records/fields";
 import { stageLabel } from "@/features/leads/constants";
 import { WIDGET_HTML, WIDGET_URI } from "./widget";
 import { PROMPTS, renderPrompt } from "./prompts";
+import { AI_APPS, type AiApp } from "./apps";
 
-// Model Context Protocol server (Streamable HTTP, stateless JSON responses) for the ChatGPT app.
+// Model Context Protocol server (Streamable HTTP, stateless JSON responses) for the AI apps
+// (ChatGPT, Claude, Gemini). The openai/* metadata only affects ChatGPT; others ignore it.
 // Tools are the assistant's toolbox, run as the token's user in the token's workspace, so the same
 // permissions, validation and activity log apply. ChatGPT asks the user before destructive or
 // outward-facing calls (annotations below), so those run directly here instead of NotiCRM's button.
@@ -17,7 +19,7 @@ import { PROMPTS, renderPrompt } from "./prompts";
 export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 type JsonRpcRequest = { jsonrpc: "2.0"; id?: string | number | null; method: string; params?: Record<string, unknown> };
-export type McpAuth = { user: { id: string; name: string | null; email: string | null }; tenant: Tenant };
+export type McpAuth = { user: { id: string; name: string | null; email: string | null }; tenant: Tenant; app?: AiApp };
 
 const READ_ONLY = new Set(["search_crm", "get_record", "list_records", "list_tasks", "list_members", "list_documents", "get_document", "list_emails", "get_email"]);
 const DESTRUCTIVE = new Set(["delete_records", "issue_invoice"]);
@@ -33,8 +35,8 @@ const MCP_DESCRIPTIONS: Record<string, string> = {
     "Envía por email una factura emitida o un presupuesto al cliente (queda marcado como enviado). attach_pdf adjunta el PDF: ponlo a true solo si el usuario lo pide.",
 };
 
-export function serverInstructions(tenant: Tenant) {
-  return `Eres el conector de NotiCRM (CRM comercial) para el espacio de trabajo «${tenant.name}». Responde en el idioma del usuario.
+export function serverInstructions(tenant: Tenant, app: AiApp = "chatgpt") {
+  return `Eres el conector de NotiCRM (CRM comercial) en ${AI_APPS[app].name} para el espacio de trabajo «${tenant.name}». Responde en el idioma del usuario.
 - Busca siempre el registro (search_crm) antes de vincularlo, modificarlo o eliminarlo.
 - Crea y modifica directamente con los datos que tengas; no pidas datos opcionales. Fechas en formato YYYY-MM-DD (hoy es ${new Date().toISOString().slice(0, 10)}).
 - Nunca digas que algo se ha hecho si la herramienta no devolvió éxito.
@@ -241,7 +243,7 @@ export async function handleRpc(msg: JsonRpcRequest, auth: McpAuth, origin: stri
           protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, prompts: { listChanged: false } },
           serverInfo: { name: "noticrm", title: "NotiCRM", version: "1.0.0" },
-          instructions: serverInstructions(auth.tenant),
+          instructions: serverInstructions(auth.tenant, auth.app),
         };
         break;
       }

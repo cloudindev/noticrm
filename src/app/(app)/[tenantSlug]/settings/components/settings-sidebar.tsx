@@ -15,12 +15,12 @@ type NavLink = { href: string; label: string; icon: React.ElementType; keywords:
 export function SettingsSidebar({
   tenantSlug,
   isAdmin = false,
-  modules = { esign: false, cf7: false, chatgpt: false },
+  modules = { esign: false, cf7: false, chatgpt: false, claude: false, gemini: false },
 }: {
   tenantSlug: string;
   isAdmin?: boolean;
   /** Active modules: only those get a settings link. */
-  modules?: { esign: boolean; cf7: boolean; chatgpt: boolean };
+  modules?: { esign: boolean; cf7: boolean; chatgpt: boolean; claude: boolean; gemini: boolean };
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -67,6 +67,8 @@ export function SettingsSidebar({
           ? [{ href: `${base}/modules/cf7`, label: "Formularios CF7", icon: Webhook, keywords: "formularios web wordpress contact form 7 cf7 webhook leads prospectos origen web" }]
           : []),
         ...(modules.chatgpt ? [{ href: `${base}/modules/chatgpt`, label: "ChatGPT", icon: MessageCircle, keywords: "chatgpt openai conectar app mcp integración asistente" }] : []),
+        ...(modules.claude ? [{ href: `${base}/modules/claude`, label: "Claude", icon: MessageCircle, keywords: "claude anthropic conector conectar app mcp integración asistente" }] : []),
+        ...(modules.gemini ? [{ href: `${base}/modules/gemini`, label: "Gemini", icon: MessageCircle, keywords: "gemini google cli conectar app mcp integración asistente" }] : []),
       ],
     },
   ];

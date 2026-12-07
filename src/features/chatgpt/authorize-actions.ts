@@ -5,7 +5,8 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { parseAuthorizeRequest } from "./authorize";
-import { createAuthCode, isChatGptInstalled } from "./oauth";
+import { createAuthCode } from "./oauth";
+import { AI_APPS, isAppInstalled } from "./apps";
 
 const field = (fd: FormData, k: string) => {
   const v = fd.get(k);
@@ -50,13 +51,13 @@ export async function decideAuthorization(formData: FormData) {
 
   const tenantId = field(formData, "tenant_id") ?? "";
   const membership = await prisma.membership.findFirst({ where: { userId, tenantId }, include: { tenant: true } });
-  if (!membership || !isChatGptInstalled(membership.tenant)) {
+  if (!membership || !isAppInstalled(membership.tenant, req.app)) {
     back.searchParams.set("error", "access_denied");
-    back.searchParams.set("error_description", "La app ChatGPT no está instalada en ese espacio de trabajo");
+    back.searchParams.set("error_description", `La app ${AI_APPS[req.app].name} no está instalada en ese espacio de trabajo`);
     redirect(back.toString());
   }
 
-  const code = await createAuthCode({ clientId: req.clientId, userId, tenantId, redirectUri: req.redirectUri, codeChallenge: req.codeChallenge, resource: req.resource });
+  const code = await createAuthCode({ clientId: req.clientId, userId, tenantId, redirectUri: req.redirectUri, codeChallenge: req.codeChallenge, resource: req.resource, app: req.app });
   back.searchParams.set("code", code);
   back.searchParams.set("iss", await origin());
   redirect(back.toString());

@@ -10,6 +10,8 @@ import { DF } from "@/features/docufirma/messages";
 import { isCf7Installed } from "@/features/webforms/server";
 import { isChatGptInstalled } from "@/features/chatgpt/oauth";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
+import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
+import { AI_APPS, isAppInstalled } from "@/features/chatgpt/apps";
 
 export const metadata = { title: "Módulos | Ajustes | NotiCRM" };
 
@@ -60,6 +62,14 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
       on: isChatGptInstalled(ctx.tenant),
       href: `/${tenantSlug}/settings/modules/chatgpt`,
     },
+    ...(["claude", "gemini"] as const).map((app) => ({
+      icon: <AiAppLogo app={app} className="size-[18px] rounded" />,
+      title: AI_APPS[app].name,
+      description: `Consulta y actualiza NotiCRM desde ${AI_APPS[app].name}.`,
+      status: isAppInstalled(ctx.tenant, app) ? "Instalado" : "No instalado",
+      on: isAppInstalled(ctx.tenant, app),
+      href: `/${tenantSlug}/settings/modules/${app}`,
+    })),
   ];
   // Only what's active here; browsing and installing happens in the Marketplace.
   const rows = all.filter((r) => r.on);
