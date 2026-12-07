@@ -5,7 +5,6 @@ import {
   ArrowRight,
   BarChart2,
   Blocks,
-  Briefcase,
   Check,
   ChevronRight,
   ClipboardList,
@@ -15,14 +14,12 @@ import {
   FileSpreadsheet,
   FileText,
   Globe,
-  Hammer,
   KeyRound,
   ListChecks,
   Mail,
   Megaphone,
   MessageSquare,
   Receipt,
-  Scale,
   ShieldCheck,
   Sparkles,
   Target,
@@ -178,9 +175,6 @@ const MODULES: Module[] = [
   { title: "Slack", category: "Integraciones", text: "Avisos de oportunidades y tareas en tus canales.", icon: Blocks },
   { title: "Leads Meta", category: "Captación", text: "Prospectos de Facebook e Instagram directos al CRM.", icon: Megaphone },
   { title: "Formularios web", category: "Captación", text: "Formularios de contacto para insertar en tu web.", icon: ClipboardList },
-  { title: "Instaladores", category: "Sectores", text: "Fotos, ubicación y firmas in situ para equipos de campo.", icon: Hammer },
-  { title: "Abogados y despachos", category: "Sectores", text: "Casos, fechas judiciales y minutas.", icon: Scale },
-  { title: "Kit para agencias", category: "Sectores", text: "Igualas recurrentes, registro de tiempo y varios pipelines.", icon: Briefcase },
 ];
 
 const PRICING_FEATURES = [
