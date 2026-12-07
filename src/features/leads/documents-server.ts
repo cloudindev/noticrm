@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { LeadDocumentDTO } from "./documents";
 
-/** Documents of one opportunity, or of several (a company's), newest first. */
+/** Documents matching `where` (an opportunity's, or a company's own plus its opportunities'), newest first. */
 export async function getLeadDocuments(tenantId: string, where: Prisma.LeadDocumentWhereInput): Promise<LeadDocumentDTO[]> {
   const rows = await prisma.leadDocument.findMany({
     where: { tenantId, ...where },
@@ -15,6 +15,7 @@ export async function getLeadDocuments(tenantId: string, where: Prisma.LeadDocum
       createdAt: true,
       uploadedById: true,
       leadId: true,
+      companyId: true,
       lead: { select: { name: true } },
       file: { select: { id: true, size: true, contentType: true } },
     },
@@ -32,6 +33,7 @@ export async function getLeadDocuments(tenantId: string, where: Prisma.LeadDocum
     uploadedBy: r.uploadedById ? (nameOf.get(r.uploadedById) ?? null) : null,
     uploadedById: r.uploadedById,
     leadId: r.leadId,
-    leadName: r.lead.name,
+    leadName: r.lead?.name ?? null,
+    companyId: r.companyId,
   }));
 }

@@ -207,9 +207,12 @@ export async function deleteRecord(tenantSlug: string, entityType: string, id: s
     const ctx = await requireActionContext(tenantSlug, { section: SECTION[entityType], operation: "delete" });
     const record = await findRecord(ctx, entityType, id);
     if (!record) return { error: "Registro no encontrado" };
-    // An opportunity's documents go with it (their rows cascade; the stored bytes are removed below).
-    const documentFiles =
-      entityType === "LEAD" ? (await prisma.leadDocument.findMany({ where: { tenantId: ctx.tenant.id, leadId: id }, select: { fileId: true } })).map((d) => d.fileId) : [];
+    // An opportunity's or company's own documents go with it (rows cascade; stored bytes are removed
+    // below). A company's opportunities keep theirs.
+    const docOwner = entityType === "LEAD" ? { leadId: id } : entityType === "COMPANY" ? { companyId: id } : null;
+    const documentFiles = docOwner
+      ? (await prisma.leadDocument.findMany({ where: { tenantId: ctx.tenant.id, ...docOwner }, select: { fileId: true } })).map((d) => d.fileId)
+      : [];
 
     await prisma.$transaction([
       entityType === "COMPANY"

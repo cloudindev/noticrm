@@ -1,4 +1,4 @@
-// Opportunity documents: shared types and limits (server and client).
+// Documents of opportunities and companies: shared types and limits (server and client).
 
 export type LeadDocumentDTO = {
   id: string;
@@ -9,14 +9,20 @@ export type LeadDocumentDTO = {
   createdAt: string;
   uploadedBy: string | null;
   uploadedById: string | null;
-  leadId: string;
-  leadName: string;
+  /** The opportunity it belongs to (null for a document attached directly to a company). */
+  leadId: string | null;
+  leadName: string | null;
+  companyId: string | null;
 };
+
+/** Records that hold documents. */
+export type DocumentOwner = { type: "LEAD" | "COMPANY"; id: string };
 
 /** Vercel rejects request bodies over 4.5 MB, so one file can't be bigger than this. */
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 export const MAX_DOCUMENTS_PER_UPLOAD = 10;
-export const MAX_DOCUMENTS_PER_LEAD = 200;
+/** Per opportunity or company. */
+export const MAX_DOCUMENTS_PER_RECORD = 200;
 
 /** Types the browser can show directly (the file route serves them inline). */
 export const isPreviewable = (contentType: string) => ["application/pdf", "image/png", "image/jpeg"].includes(contentType.toLowerCase());

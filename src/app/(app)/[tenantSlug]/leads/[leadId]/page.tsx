@@ -8,7 +8,7 @@ import { LeadRecord } from "@/features/leads/components/lead-record";
 import { neighbours } from "@/features/records/nav";
 import { parsePendingContact } from "@/features/leads/pending-contact";
 import { getLeadDocuments } from "@/features/leads/documents-server";
-import { LeadDocuments } from "@/features/leads/components/lead-documents";
+import { RecordDocuments } from "@/features/leads/components/lead-documents";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 import Link from "next/link";
@@ -103,9 +103,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
           label: "Documentos",
           count: documents.length,
           content: (
-            <LeadDocuments
+            <RecordDocuments
               tenantSlug={tenantSlug}
-              leadId={lead.id}
+              owner={{ type: "LEAD", id: lead.id }}
+              emptyText="Esta oportunidad no tiene documentos todavía."
               documents={documents}
               canUpload={perms.canEdit}
               canDeleteAny={perms.canDelete}

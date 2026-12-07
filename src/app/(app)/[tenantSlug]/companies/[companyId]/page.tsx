@@ -10,6 +10,7 @@ import { RecordBillingTab } from "@/features/invoicing/components/record-billing
 import { getCompanyCategories } from "@/features/companies/categories-server";
 import { neighbours } from "@/features/records/nav";
 import { getLeadDocuments } from "@/features/leads/documents-server";
+import { RecordDocuments } from "@/features/leads/components/lead-documents";
 
 export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string; companyId: string }> }) {
   const { tenantSlug, companyId } = await params;
@@ -39,10 +40,11 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
     getCompanyCategories(ctx.tenant.id),
     // Same default order as the companies list, for the previous/next arrows.
     prisma.company.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
-    // Documents of the company's opportunities (those this member can see).
-    getLeadDocuments(ctx.tenant.id, { lead: { companyId: company.id, ...ownerScope(ctx) } }),
+    // The company's own documents plus those of its opportunities (the ones this member can see).
+    getLeadDocuments(ctx.tenant.id, { OR: [{ companyId: company.id }, { lead: { companyId: company.id, ...ownerScope(ctx) } }] }),
   ]);
   const nav = neighbours(order.map((c) => c.id), company.id);
+  const perms = permissionsFor(ctx.membership);
 
   const { people, leads, categories: companyCategories, ...fields } = company;
 
@@ -69,8 +71,8 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
       categoryIds={companyCategories.map((c) => c.id)}
       nav={nav}
       documents={documents}
-      extraTabs={
-        billing
+      extraTabs={[
+        ...(billing
           ? [
               {
                 id: "billing",
@@ -93,8 +95,24 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
                 ),
               },
             ]
-          : undefined
-      }
+          : []),
+        {
+          id: "documents",
+          label: "Documentos",
+          count: documents.length,
+          content: (
+            <RecordDocuments
+              tenantSlug={tenantSlug}
+              owner={{ type: "COMPANY", id: company.id }}
+              documents={documents}
+              canUpload={perms.canEdit}
+              canDeleteAny={perms.canDelete}
+              currentUserId={ctx.userId}
+              emptyText="Esta empresa no tiene documentos todavía."
+            />
+          ),
+        },
+      ]}
     />
   );
 }

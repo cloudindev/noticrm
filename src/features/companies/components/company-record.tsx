@@ -21,7 +21,7 @@ import { CategoryChips, CompanyCategoriesValue } from "./company-categories";
 import { valueBtnCls } from "@/features/records/components/record-attributes";
 import { RecordNav } from "@/features/records/components/record-nav";
 import type { RecordNeighbours } from "@/features/records/nav";
-import { DocumentList } from "@/features/leads/components/lead-documents";
+import { RecordDocuments } from "@/features/leads/components/lead-documents";
 import type { LeadDocumentDTO } from "@/features/leads/documents";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +44,7 @@ interface Props {
   categoryIds: string[];
   /** Neighbours in the default list order, used when the user did not come from the list. */
   nav: RecordNeighbours;
-  /** Documents attached to the company's opportunities. */
+  /** The company's documents plus its opportunities'. */
   documents: LeadDocumentDTO[];
 }
 
@@ -139,14 +139,15 @@ export function CompanyRecord(p: Props) {
         }))}
       />
 
-      {p.documents.length > 0 && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold">
-            Documentos <span className="text-muted-foreground font-normal">({p.documents.length})</span>
-          </h3>
-          <DocumentList tenantSlug={p.tenantSlug} documents={p.documents} />
-        </div>
-      )}
+      <RecordDocuments
+        compact
+        tenantSlug={p.tenantSlug}
+        owner={{ type: "COMPANY", id: p.company.id }}
+        documents={p.documents}
+        canUpload={p.permissions.canEdit}
+        canDeleteAny={p.permissions.canDelete}
+        currentUserId={p.currentUserId}
+      />
 
       <div className="space-y-3">
         <h3 className="text-sm font-semibold">Actividad reciente</h3>

@@ -7,8 +7,8 @@ import { Download, FileImage, FileSpreadsheet, FileText, Loader2, Paperclip, Tra
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/lib/crm-client";
-import { deleteLeadDocument, uploadLeadDocuments } from "../document-actions";
-import { formatBytes, isPreviewable, MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_UPLOAD, type LeadDocumentDTO } from "../documents";
+import { deleteLeadDocument, uploadDocuments } from "../document-actions";
+import { formatBytes, isPreviewable, MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_UPLOAD, type DocumentOwner, type LeadDocumentDTO } from "../documents";
 
 function DocIcon({ doc }: { doc: LeadDocumentDTO }) {
   const type = doc.contentType.toLowerCase();
@@ -55,7 +55,7 @@ function DocumentRow({
           {doc.name}
         </a>
         <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-          {showLead && (
+          {showLead && doc.leadId && (
             <>
               <Link href={`/${tenantSlug}/leads/${doc.leadId}`} className="truncate max-w-[220px] hover:text-foreground hover:underline">
                 {doc.leadName}
@@ -99,26 +99,35 @@ function DocumentRow({
   );
 }
 
-/** "Documentos" tab of an opportunity: upload (button or drag and drop), open, download, delete. */
-export function LeadDocuments({
+/**
+ * "Documentos" of an opportunity or a company: upload (button or drag and drop), open, download,
+ * delete. A company also lists its opportunities' documents (labelled with the opportunity).
+ * `compact` (company overview): a small upload button and the first few documents.
+ */
+export function RecordDocuments({
   tenantSlug,
-  leadId,
+  owner,
   documents,
   canUpload,
   canDeleteAny,
   currentUserId,
+  compact = false,
+  emptyText,
 }: {
   tenantSlug: string;
-  leadId: string;
+  owner: DocumentOwner;
   documents: LeadDocumentDTO[];
   canUpload: boolean;
   canDeleteAny: boolean;
   currentUserId: string;
+  compact?: boolean;
+  emptyText?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
 
   const upload = async (list: FileList | File[] | null) => {
     const files = [...(list ?? [])];
@@ -130,7 +139,7 @@ export function LeadDocuments({
     files.forEach((f) => fd.append("file", f));
     setUploading(true);
     try {
-      const res = await uploadLeadDocuments(tenantSlug, leadId, fd);
+      const res = await uploadDocuments(tenantSlug, owner, fd);
       if ("error" in res) toast.error(res.error);
       else toast.success(res.count === 1 ? "Documento subido" : `${res.count} documentos subidos`);
     } catch {
@@ -150,21 +159,30 @@ export function LeadDocuments({
     else toast.success("Documento eliminado");
   };
 
+  const dropProps = canUpload
+    ? {
+        onDragOver: (e: React.DragEvent) => {
+          if (![...e.dataTransfer.types].includes("Files")) return;
+          e.preventDefault();
+          setDragging(true);
+        },
+        onDragLeave: () => setDragging(false),
+        onDrop: (e: React.DragEvent) => {
+          e.preventDefault();
+          setDragging(false);
+          upload(e.dataTransfer.files);
+        },
+      }
+    : {};
+  const fileInput = <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />;
+  const limit = compact && !all ? 5 : documents.length;
+  const shown = documents.slice(0, limit);
+
   return (
-    <div className="space-y-4">
-      {canUpload && (
+    <div className={cn("space-y-3", compact && dragging && "rounded-xl ring-2 ring-[#2f6bff]/40")} {...(compact ? dropProps : {})}>
+      {canUpload && !compact && (
         <div
-          onDragOver={(e) => {
-            if (![...e.dataTransfer.types].includes("Files")) return;
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            upload(e.dataTransfer.files);
-          }}
+          {...dropProps}
           className={cn(
             "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition-colors",
             dragging ? "border-[#2f6bff] bg-[#2f6bff]/5" : "border-border"
@@ -178,41 +196,49 @@ export function LeadDocuments({
             <Paperclip size={13} /> Elegir archivos
           </Button>
           <p className="text-[11px] text-muted-foreground">Hasta {formatBytes(MAX_DOCUMENT_BYTES)} por archivo.</p>
-          <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+          {fileInput}
+        </div>
+      )}
+      {compact && (
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">
+            Documentos <span className="text-muted-foreground font-normal">({documents.length})</span>
+          </h3>
+          {canUpload && (
+            <Button variant="ghost" size="sm" className="gap-1" disabled={uploading} onClick={() => input.current?.click()}>
+              {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Subir
+            </Button>
+          )}
+          {fileInput}
         </div>
       )}
       {documents.length === 0 ? (
-        <p className="text-sm text-muted-foreground border border-dashed rounded-xl p-4 text-center">Esta oportunidad no tiene documentos todavía.</p>
+        <p className="text-sm text-muted-foreground border border-dashed border-border/60 rounded-xl p-4 text-center">
+          {emptyText ?? "Todavía no hay documentos."}
+          {compact && canUpload && " Arrástralos aquí o pulsa Subir."}
+        </p>
       ) : (
         <div className="space-y-2">
-          {documents.map((d) => (
-            <DocumentRow
-              key={d.id}
-              doc={d}
-              tenantSlug={tenantSlug}
-              deleting={deleting === d.id}
-              onDelete={canUpload && (canDeleteAny || d.uploadedById === currentUserId) ? () => remove(d) : undefined}
-            />
-          ))}
+          {shown.map((d) => {
+            // Documents can be removed where they belong (a company shows its opportunities' too).
+            const own = owner.type === "LEAD" ? d.leadId === owner.id : d.companyId === owner.id;
+            return (
+              <DocumentRow
+                key={d.id}
+                doc={d}
+                tenantSlug={tenantSlug}
+                showLead={owner.type === "COMPANY"}
+                deleting={deleting === d.id}
+                onDelete={own && canUpload && (canDeleteAny || d.uploadedById === currentUserId) ? () => remove(d) : undefined}
+              />
+            );
+          })}
+          {documents.length > shown.length && (
+            <button type="button" onClick={() => setAll(true)} className="text-xs text-muted-foreground hover:text-foreground">
+              Ver los {documents.length} documentos
+            </button>
+          )}
         </div>
-      )}
-    </div>
-  );
-}
-
-/** Read-only list of documents across opportunities (company overview), each with its opportunity. */
-export function DocumentList({ tenantSlug, documents, limit = 6 }: { tenantSlug: string; documents: LeadDocumentDTO[]; limit?: number }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? documents : documents.slice(0, limit);
-  return (
-    <div className="space-y-2">
-      {shown.map((d) => (
-        <DocumentRow key={d.id} doc={d} tenantSlug={tenantSlug} showLead />
-      ))}
-      {documents.length > shown.length && (
-        <button type="button" onClick={() => setAll(true)} className="text-xs text-muted-foreground hover:text-foreground">
-          Ver los {documents.length} documentos
-        </button>
       )}
     </div>
   );

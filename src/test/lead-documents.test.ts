@@ -20,7 +20,7 @@ vi.mock("@/lib/tenant", async () => {
   return { ...real, requireActionContext: vi.fn(async () => m.ctx) };
 });
 
-import { deleteLeadDocument, uploadLeadDocuments } from "@/features/leads/document-actions";
+import { deleteLeadDocument, uploadDocuments, uploadLeadDocuments } from "@/features/leads/document-actions";
 import { MAX_DOCUMENT_BYTES } from "@/features/leads/documents";
 
 const fd = (...files: File[]) => {
@@ -39,6 +39,13 @@ describe("opportunity documents", () => {
     expect(m.storeFile).toHaveBeenCalledWith(expect.objectContaining({ tenantId: "t1", filename: "Plano planta.pdf", contentType: "application/pdf" }));
     expect(m.prisma.leadDocument.create).toHaveBeenCalledWith({ data: { tenantId: "t1", leadId: "l1", fileId: "f1", name: "Plano planta.pdf", uploadedById: "u1" } });
     expect(m.logActivity).toHaveBeenCalledWith(expect.objectContaining({ type: "DOCUMENT_ADDED", summary: "subió el documento «Plano planta.pdf»" }));
+  });
+
+  it("attaches documents directly to a company", async () => {
+    expect(await uploadDocuments("acme", { type: "COMPANY", id: "c1" }, fd(file("Tarifa 2027.pdf")))).toEqual({ success: true, count: 1 });
+    expect(m.prisma.leadDocument.create).toHaveBeenCalledWith({ data: { tenantId: "t1", companyId: "c1", fileId: "f1", name: "Tarifa 2027.pdf", uploadedById: "u1" } });
+    expect(m.storeFile).toHaveBeenCalledWith(expect.objectContaining({ key: expect.stringMatching(/^companies\/c1\//) }));
+    expect(await uploadDocuments("acme", { type: "INVOICE" as "LEAD", id: "x" }, fd(file("a.pdf")))).toEqual({ error: "Registro no válido" });
   });
 
   it("rejects empty uploads, empty and oversized files", async () => {
