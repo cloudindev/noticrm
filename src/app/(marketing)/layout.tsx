@@ -6,22 +6,23 @@ import { cn } from "@/lib/utils";
 import { MobileNav } from "./_components/mobile-nav";
 import { CONTACT_EMAIL, Container, primaryLink, textLink } from "./_components/ui";
 
+// Landing sections are linked as "/#…" so they also work from other pages (e.g. /ayuda).
 const NAV = [
-  { href: "#producto", label: "Producto" },
-  { href: "#ia", label: "IA" },
-  { href: "#facturacion", label: "Facturación" },
-  { href: "#firma", label: "Firma electrónica" },
-  { href: "#precios", label: "Precios" },
-  { href: "#faq", label: "Preguntas" },
+  { href: "/#producto", label: "Producto" },
+  { href: "/#ia", label: "IA" },
+  { href: "/#facturacion", label: "Facturación" },
+  { href: "/#firma", label: "Firma electrónica" },
+  { href: "/#precios", label: "Precios" },
+  { href: "/ayuda", label: "Ayuda" },
 ];
 
 const FOOTER_PRODUCT = [
-  { href: "#producto", label: "Funcionalidades" },
-  { href: "#ia", label: "Asistente de IA" },
-  { href: "#facturacion", label: "Facturación" },
-  { href: "#firma", label: "Firma electrónica" },
-  { href: "#modulos", label: "Módulos" },
-  { href: "#precios", label: "Precios" },
+  { href: "/#producto", label: "Funcionalidades" },
+  { href: "/#ia", label: "Asistente de IA" },
+  { href: "/#facturacion", label: "Facturación" },
+  { href: "/#firma", label: "Firma electrónica" },
+  { href: "/#modulos", label: "Módulos" },
+  { href: "/#precios", label: "Precios" },
 ];
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
@@ -110,6 +111,11 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
           <div>
             <h2 className="text-[13px] font-semibold text-foreground">Contacto y legal</h2>
             <ul className="mt-3 space-y-2 text-[13.5px] text-muted-foreground">
+              <li>
+                <Link href="/ayuda" className={textLink}>
+                  Centro de ayuda
+                </Link>
+              </li>
               <li>
                 <a href={`mailto:${CONTACT_EMAIL}`} className={textLink}>
                   {CONTACT_EMAIL}

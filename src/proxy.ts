@@ -20,6 +20,8 @@ export default auth((req) => {
     pathname === "/invite" ||
     pathname === "/terms" ||
     pathname === "/privacy" ||
+    pathname === "/ayuda" ||
+    pathname.startsWith("/ayuda/") ||
     pathname === "/sitemap.xml" ||
     pathname === "/robots.txt" ||
     pathname.startsWith("/opengraph-image") ||

@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ChevronsUpDown, CreditCard, LogOut, Monitor, Moon, Settings, Sun, User as UserIcon } from "lucide-react";
+import { ChevronsUpDown, CreditCard, LifeBuoy, LogOut, Monitor, Moon, Settings, Sun, User as UserIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -73,6 +73,9 @@ export function UserProfileDropdown({ userName, userEmail, initials, image, tena
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <DropdownMenuItem className={item} render={<a href="/ayuda" target="_blank" rel="noopener" />}>
+          <LifeBuoy size={15} className="text-muted-foreground" /> Centro de ayuda
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className={`${item} text-red-600 dark:text-red-400`} render={<Link href="/signout" />}>
           <LogOut size={15} /> Cerrar sesión

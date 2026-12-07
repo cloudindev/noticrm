@@ -66,6 +66,8 @@ export const RATE_LIMITS = {
   oauthTokenIp: { name: "oauth-token:ip", limit: 60, windowMs: 15 * MIN },
   mcpUser: { name: "mcp:user", limit: 60, windowMs: MIN },
   mcpUserDaily: { name: "mcp:user-day", limit: 3000, windowMs: DAY },
+  // Help center "¿Te ha resultado útil?" votes (public, by IP).
+  helpFeedbackIp: { name: "help-feedback:ip", limit: 30, windowMs: HOUR },
 } as const satisfies Record<string, RateLimitRule>;
 
 /* --------------------------------------------------------------------------

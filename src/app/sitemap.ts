@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { articleHref, categoryHref, getArticles, getCategories } from "@/features/help/registry";
 
 const SITE_URL = "https://www.noticrm.com";
 
@@ -10,5 +11,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/login`, lastModified, changeFrequency: "yearly", priority: 0.5 },
     { url: `${SITE_URL}/terms`, lastModified, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE_URL}/privacy`, lastModified, changeFrequency: "yearly", priority: 0.3 },
+    { url: `${SITE_URL}/ayuda`, lastModified, changeFrequency: "weekly", priority: 0.7 },
+    ...getCategories().map((c) => ({ url: `${SITE_URL}${categoryHref(c)}`, lastModified, changeFrequency: "monthly" as const, priority: 0.5 })),
+    ...getArticles().map((a) => ({ url: `${SITE_URL}${articleHref(a)}`, lastModified, changeFrequency: "monthly" as const, priority: 0.6 })),
   ];
 }

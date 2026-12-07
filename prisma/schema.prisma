@@ -905,3 +905,22 @@ model OAuthToken {
   @@index([tenantId, app])
   @@index([userId])
 }
+
+// Help center (/ayuda): "¿Te ha resultado útil?" votes. Anonymous and public, so no tenant or
+// user relation; `voterHash` is a salted hash of a random per-browser id, used only so a visitor
+// changing their vote updates it instead of adding a second one.
+model HelpArticleFeedback {
+  id        String   @id @default(cuid())
+  /// "categoria/articulo"
+  article   String
+  /// 1 = no útil, 2 = a medias, 3 = útil
+  rating    Int
+  comment   String?
+  voterHash String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([article, voterHash])
+  @@index([article, createdAt])
+}
