@@ -4,13 +4,14 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Building2, Inbox, Mail, Plus, Search, Target, Trash2, User } from "lucide-react";
+import { ArrowLeft, Building2, Inbox, Loader2, Mail, Plus, Reply, Search, Sparkles, Target, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { entityPath, type EntityType } from "@/lib/crm-client";
 import { EmailComposer } from "./email-composer";
 import { ClientDate } from "./client-date";
 import { deleteEmail } from "../actions";
+import { draftEmailWithAi } from "@/features/ai/actions";
 
 export type InboxEmail = {
   id: string;
@@ -77,6 +78,7 @@ export function EmailsInbox({
   limit,
   canDelete,
   canCreate,
+  aiReady = false,
 }: {
   tenantSlug: string;
   emails: InboxEmail[];
@@ -84,6 +86,8 @@ export function EmailsInbox({
   limit: number;
   canDelete: boolean;
   canCreate: boolean;
+  /** The workspace has AI configured: offers "Responder con IA". */
+  aiReady?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -92,6 +96,34 @@ export function EmailsInbox({
   const [mobileDetail, setMobileDetail] = useState(false);
   const [composing, setComposing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Reply being written: recipient, links and (optionally) the AI's draft.
+  const [reply, setReply] = useState<{
+    id: string;
+    to: string;
+    personId: string | null;
+    companyId: string | null;
+    leadId: string | null;
+    initial: { subject: string; body: string };
+  } | null>(null);
+  const [drafting, setDrafting] = useState(false);
+
+  const startReply = async (e: InboxEmail, withAi: boolean) => {
+    const link = (t: "PERSON" | "COMPANY" | "LEAD") => e.links.find((l) => l.type === t)?.id ?? null;
+    const subject = /^re:/i.test(e.subject) ? e.subject : `Re: ${e.subject}`;
+    const base = {
+      id: e.id,
+      to: (e.direction === "INBOUND" ? e.fromEmail : e.toEmail) ?? "",
+      personId: link("PERSON"),
+      companyId: link("COMPANY"),
+      leadId: link("LEAD"),
+    };
+    if (!withAi) return setReply({ ...base, initial: { subject, body: "" } });
+    setDrafting(true);
+    const res = await draftEmailWithAi(tenantSlug, { replyToId: e.id });
+    setDrafting(false);
+    if ("error" in res) return toast.error(res.error);
+    setReply({ ...base, initial: { subject: res.subject || subject, body: res.body } });
+  };
 
   const counts = useMemo(
     () => Object.fromEntries(FILTERS.map((f) => [f.id, emails.filter((e) => matches(e, f.id)).length])) as Record<Filter, number>,
@@ -245,6 +277,19 @@ export function EmailsInbox({
                 </button>
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="text-lg font-semibold leading-snug break-words">{selected.subject}</h2>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                  {canCreate && (
+                    <>
+                      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => startReply(selected, false)}>
+                        <Reply size={14} /> Responder
+                      </Button>
+                      {aiReady && (
+                        <Button size="sm" className="gap-1.5 bg-[#2f6bff] hover:bg-[#1a55e8] text-white" disabled={drafting} onClick={() => startReply(selected, true)}>
+                          {drafting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Responder con IA
+                        </Button>
+                      )}
+                    </>
+                  )}
                   {canDelete && (
                     <Button
                       variant="ghost"
@@ -258,6 +303,7 @@ export function EmailsInbox({
                       <Trash2 size={14} />
                     </Button>
                   )}
+                  </div>
                 </div>
                 <dl className="mt-3 grid grid-cols-[64px_1fr] gap-x-3 gap-y-1 text-[13px]">
                   <dt className="text-muted-foreground">De</dt>
@@ -299,7 +345,20 @@ export function EmailsInbox({
         </div>
       </div>
 
-      <EmailComposer open={composing} onOpenChange={setComposing} tenantSlug={tenantSlug} onDone={() => router.refresh()} />
+      <EmailComposer open={composing} onOpenChange={setComposing} tenantSlug={tenantSlug} onDone={() => router.refresh()} aiReady={aiReady} />
+      <EmailComposer
+        open={!!reply}
+        onOpenChange={(o) => !o && setReply(null)}
+        tenantSlug={tenantSlug}
+        defaultTo={reply?.to}
+        personId={reply?.personId}
+        companyId={reply?.companyId}
+        leadId={reply?.leadId}
+        replyToId={reply?.id}
+        initial={reply?.initial}
+        aiReady={aiReady}
+        onDone={() => router.refresh()}
+      />
     </div>
   );
 }

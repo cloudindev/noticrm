@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { canAccess, isAdmin, permissionsFor, requirePageContext } from "@/lib/tenant";
 import { personName } from "@/lib/crm";
 import { EmailsInbox, type InboxEmail } from "@/features/emails/components/emails-inbox";
+import { isAiReady } from "@/features/ai/providers/types";
 
 export const metadata = { title: "Correos | NotiCRM" };
 
@@ -76,6 +77,7 @@ export default async function EmailsPage({ params }: { params: Promise<{ tenantS
       limit={LIMIT}
       canDelete={permissionsFor(m).canDelete}
       canCreate={m.role !== "READ_ONLY"}
+      aiReady={isAiReady(ctx.tenant)}
     />
   );
 }
