@@ -62,3 +62,9 @@ export function parseToolArgs(raw: unknown): Record<string, unknown> {
   }
   return {};
 }
+
+/** The workspace has AI enabled and a key for its provider. */
+export function isAiReady(t: { aiEnabled: boolean; aiProvider: string | null; geminiApiKey: string | null; openaiApiKey: string | null; anthropicApiKey: string | null }) {
+  const p: AiProvider = isProvider(t.aiProvider) ? t.aiProvider : "gemini";
+  return t.aiEnabled && Boolean(p === "anthropic" ? t.anthropicApiKey : p === "openai" ? t.openaiApiKey : t.geminiApiKey);
+}

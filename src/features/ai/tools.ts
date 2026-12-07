@@ -5,9 +5,30 @@ import { personName } from "@/lib/crm";
 import { getMembers } from "@/lib/queries";
 import { isStage, stageLabel } from "@/features/leads/constants";
 import { FIELDS_BY_ENTITY } from "@/features/records/fields";
-import { isRecordType, type AiChange, type PendingDeletion, type RecordType } from "./tool-defs";
+import { AI_TOOLS, BILLING_TOOLS, DELETABLE_TYPES, isRecordType, type AgentTool, type AiChange, type DeletableType, type PendingAction, type RecordType } from "./tool-defs";
+import { isBillingInstalled, getBillingSettings, clientSnapshotFromCompany, docInclude, docToInput, listSelect } from "@/features/invoicing/server";
+import { STATUS_META } from "@/features/invoicing/calc";
+import type { DocInput, LineInput } from "@/features/invoicing/types";
+import {
+  convertQuoteToInvoice,
+  createDocument,
+  deleteDocument,
+  issueInvoice,
+  registerPayment,
+  sendDocumentEmail,
+  setQuoteStatus,
+  updateDocument,
+} from "@/features/invoicing/actions";
+import { deleteEmail, sendOrLogEmail } from "@/features/emails/actions";
 
-export { AI_TOOLS, type AiChange, type PendingDeletion } from "./tool-defs";
+export { AI_TOOLS, type AiChange, type PendingAction } from "./tool-defs";
+
+const EMAIL_TOOLS = new Set(["list_emails", "get_email", "send_email", "log_email"]);
+/** Tools offered for this workspace: billing ones only with the Facturación module installed. */
+export const toolsFor = (tenant: { modules: string[] }): AgentTool[] => [
+  ...AI_TOOLS,
+  ...BILLING_TOOLS.filter((t) => EMAIL_TOOLS.has(t.name) || isBillingInstalled(tenant)),
+];
 import { createNote, deleteNote, deleteRecord, updateRecordField } from "@/features/records/actions";
 import { createCompany } from "@/features/companies/actions";
 import { createPerson } from "@/features/people/actions";
@@ -15,13 +36,28 @@ import { createLead } from "@/features/leads/actions";
 import { createTask, deleteTask, updateTask, updateTaskStatus } from "@/features/tasks/actions";
 
 // The assistant's toolbox. Every write goes through the same server actions as the UI (same
-// permission checks, validation and activity log). Deletions never run from here: the tool only
-// proposes them and the user confirms with a button (see confirmAiActions), so instructions hidden
-// in CRM data can't delete anything.
+// permission checks, validation and activity log). Irreversible or outward-facing actions
+// (deleting, issuing an invoice, sending an email) never run from here: the tool only proposes them
+// and the user confirms with one button (see confirmAiActions), so instructions hidden in CRM data
+// can't trigger them.
 
 const PATH: Record<RecordType, string> = { COMPANY: "companies", PERSON: "people", LEAD: "leads" };
-const TYPE_LABEL: Record<PendingDeletion["type"], string> = { COMPANY: "empresa", PERSON: "contacto", LEAD: "oportunidad", TASK: "tarea", NOTE: "nota" };
+const TYPE_LABEL: Record<DeletableType, string> = {
+  COMPANY: "empresa",
+  PERSON: "contacto",
+  LEAD: "oportunidad",
+  TASK: "tarea",
+  NOTE: "nota",
+  DOCUMENT: "documento",
+  EMAIL: "email",
+};
+const docRef = (d: { kind: string; fullNumber: string | null; clientName?: string | null }) =>
+  `${d.kind === "QUOTE" ? "presupuesto" : "factura"} ${d.fullNumber ?? "(borrador)"}${d.clientName ? ` · ${d.clientName}` : ""}`;
+const statusLabel = (kind: string, status: string) =>
+  kind === "QUOTE" ? ({ DRAFT: "borrador", SENT: "enviado", ACCEPTED: "aceptado", REJECTED: "rechazado", INVOICED: "facturado" } as Record<string, string>)[status] ?? status : (STATUS_META[status]?.label ?? status);
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const money = (n: number | null | undefined) =>
+  n === null || n === undefined ? "—" : new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" }).format(n);
 const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 /** Tasks are day-only, stored at 12:00 UTC like the UI does. */
 const taskDue = (v: unknown) => {
@@ -37,7 +73,8 @@ export function createToolbox(tenantSlug: string, ctx: TenantContext) {
   const scope = ownerScope(ctx);
   const m = ctx.membership;
   const changes: AiChange[] = [];
-  const pending: PendingDeletion[] = [];
+  const pending: PendingAction[] = [];
+  const billingOn = isBillingInstalled(ctx.tenant);
   const href = (t: RecordType, id: string) => `/${tenantSlug}/${PATH[t]}/${id}`;
   const section = (t: RecordType) => (t === "COMPANY" ? "companies" : t === "PERSON" ? "people" : "leads") as "companies" | "people" | "leads";
   const fail = (error: string) => ({ ok: false, error });
@@ -47,7 +84,12 @@ export function createToolbox(tenantSlug: string, ctx: TenantContext) {
     AND: words(q).map((w) => ({ OR: fields.map((f) => ({ [f]: { contains: w, mode: "insensitive" as const } })) })),
   });
 
-  async function nameOf(t: PendingDeletion["type"], id: string): Promise<string | null> {
+  async function nameOf(t: DeletableType, id: string): Promise<string | null> {
+    if (t === "DOCUMENT") {
+      const d = await prisma.invoice.findFirst({ where: { id, tenantId }, select: { kind: true, fullNumber: true, clientName: true } });
+      return d ? docRef(d) : null;
+    }
+    if (t === "EMAIL") return (await prisma.emailActivity.findFirst({ where: { id, tenantId }, select: { subject: true } }))?.subject ?? null;
     if (t === "COMPANY") return (await prisma.company.findFirst({ where: { id, tenantId, ...scope }, select: { name: true } }))?.name ?? null;
     if (t === "PERSON") {
       const p = await prisma.person.findFirst({ where: { id, tenantId, ...scope }, select: { name: true, lastName: true } });
@@ -57,6 +99,66 @@ export function createToolbox(tenantSlug: string, ctx: TenantContext) {
     if (t === "TASK") return (await prisma.task.findFirst({ where: { id, tenantId }, select: { title: true } }))?.title ?? null;
     const n = await prisma.note.findFirst({ where: { id, tenantId }, select: { content: true } });
     return n ? n.content.slice(0, 60) : null;
+  }
+
+
+  /** Merges the tool's fields over the current document (or an empty one) into the editor's DocInput. */
+  async function buildDocInput(current: DocInput | null, a: Record<string, unknown>): Promise<DocInput | { error: string }> {
+    const settings = await getBillingSettings(tenantId);
+    const base: DocInput = current ?? {
+      companyId: null,
+      leadId: null,
+      client: { name: "", taxId: "", address: "", zip: "", city: "", province: "", country: "España", email: "" },
+      title: "",
+      notes: "",
+      internalNotes: "",
+      terms: "",
+      paymentMethod: settings.paymentMethod ?? "",
+      irpfRate: settings.defaultIrpfRate ?? 0,
+      dueDate: null,
+      validUntil: null,
+      rectificationReason: "",
+      cover: { showCover: false, title: "", subtitle: "", imageUrl: "", color: "#2f6bff", intro: "" },
+      lines: [],
+    };
+    const next: DocInput = { ...base, client: { ...base.client }, cover: { ...base.cover } };
+    const companyId = s(a.company_id);
+    if (companyId) {
+      const c = await prisma.company.findFirst({ where: { id: companyId, tenantId, ...scope } });
+      if (!c) return { error: "Empresa no encontrada" };
+      const snap = clientSnapshotFromCompany(c);
+      next.companyId = c.id;
+      next.client = {
+        name: snap.clientName ?? "",
+        taxId: snap.clientTaxId ?? "",
+        address: snap.clientAddress ?? "",
+        zip: snap.clientZip ?? "",
+        city: snap.clientCity ?? "",
+        province: snap.clientProvince ?? "",
+        country: snap.clientCountry ?? "",
+        email: snap.clientEmail ?? "",
+      };
+    }
+    if (s(a.lead_id)) next.leadId = s(a.lead_id);
+    if (s(a.client_email)) next.client.email = s(a.client_email)!;
+    if (typeof a.title === "string") next.title = a.title.trim();
+    if (typeof a.notes === "string") next.notes = a.notes.trim();
+    if (typeof a.irpf_rate === "number") next.irpfRate = a.irpf_rate;
+    if (s(a.due_date)) next.dueDate = s(a.due_date)!.slice(0, 10);
+    if (s(a.valid_until)) next.validUntil = s(a.valid_until)!.slice(0, 10);
+    if (Array.isArray(a.lines)) {
+      next.lines = (a.lines as Record<string, unknown>[]).map(
+        (l): LineInput => ({
+          description: typeof l.description === "string" ? l.description : "",
+          quantity: Number(l.quantity ?? 1),
+          unitPrice: Number(l.unit_price ?? 0),
+          discountPct: Number(l.discount_pct ?? 0),
+          vatRate: l.vat_rate === undefined || l.vat_rate === null ? settings.defaultVatRate : Number(l.vat_rate),
+        })
+      );
+    }
+    if (!current && !next.lines.length) return { error: "Añade al menos una línea" };
+    return next;
   }
 
   const handlers: Record<string, (a: Record<string, unknown>) => Promise<unknown>> = {
@@ -340,18 +442,246 @@ export function createToolbox(tenantSlug: string, ctx: TenantContext) {
 
     async delete_records(a) {
       const items = Array.isArray(a.items) ? a.items.slice(0, 50) : [];
-      const found: PendingDeletion[] = [];
+      const found: PendingAction[] = [];
       const missing: string[] = [];
       for (const it of items as { type?: unknown; id?: unknown }[]) {
-        const t = it.type as PendingDeletion["type"];
+        const t = it.type as DeletableType;
         const id = s(it.id);
-        if (!id || !["COMPANY", "PERSON", "LEAD", "TASK", "NOTE"].includes(t)) continue;
+        if (!id || !DELETABLE_TYPES.includes(t)) continue;
         const name = await nameOf(t, id);
         if (!name) missing.push(id);
-        else if (![...pending, ...found].some((p) => p.id === id)) found.push({ type: t, id, label: `${TYPE_LABEL[t]} «${name}»` });
+        else if (![...pending, ...found].some((p) => "id" in p && p.id === id)) found.push({ kind: "delete", type: t, id, label: `${TYPE_LABEL[t]} «${name}»` });
       }
       pending.push(...found);
       return { awaiting_user_confirmation: found.map((f) => f.label), not_found: missing };
+    },
+
+    // ---------------------------------------------------------------- Billing
+    async list_documents(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const limit = Math.min(Math.max(Number(a.limit) || 30, 1), 100);
+      const text = s(a.text);
+      const from = s(a.issued_from);
+      const to = s(a.issued_to);
+      const today = new Date();
+      const rows = await prisma.invoice.findMany({
+        where: {
+          tenantId,
+          ...(a.kind === "INVOICE" || a.kind === "QUOTE" ? { kind: a.kind } : {}),
+          ...(s(a.status) ? { status: s(a.status)!.toUpperCase() } : {}),
+          ...(s(a.company_id) ? { companyId: s(a.company_id) } : {}),
+          ...(s(a.lead_id) ? { leadId: s(a.lead_id) } : {}),
+          ...(a.unpaid || a.overdue ? { kind: "INVOICE", status: "ISSUED" } : {}),
+          ...(a.overdue ? { dueDate: { lt: today } } : {}),
+          ...(from || to ? { issueDate: { ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(to ? { lte: new Date(`${to}T23:59:59Z`) } : {}) } } : {}),
+          ...(text
+            ? { OR: [{ fullNumber: { contains: text, mode: "insensitive" as const } }, { clientName: { contains: text, mode: "insensitive" as const } }, { title: { contains: text, mode: "insensitive" as const } }] }
+            : {}),
+        },
+        select: listSelect,
+        orderBy: { createdAt: "desc" },
+        take: limit,
+      });
+      return rows.map((d) => ({
+        id: d.id,
+        kind: d.kind,
+        number: d.fullNumber,
+        status: statusLabel(d.kind, d.status),
+        client: d.clientName,
+        title: d.title,
+        issued: day(d.issueDate),
+        due: day(d.dueDate),
+        valid_until: day(d.validUntil),
+        total: d.total,
+        pending: d.kind === "INVOICE" && (d.status === "ISSUED" || d.status === "PAID") ? Math.round((Math.abs(d.total) - d.paidAmount) * 100) / 100 : null,
+        company_id: d.companyId,
+        lead_id: d.leadId,
+      }));
+    },
+
+    async get_document(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const d = await prisma.invoice.findFirst({ where: { id: s(a.id) ?? "", tenantId }, include: docInclude });
+      if (!d) return fail("Documento no encontrado");
+      const signature = await prisma.signatureRequest.findFirst({ where: { tenantId, invoiceId: d.id }, orderBy: { createdAt: "desc" }, select: { status: true, sentAt: true, completedAt: true } });
+      return {
+        id: d.id,
+        kind: d.kind,
+        number: d.fullNumber,
+        status: statusLabel(d.kind, d.status),
+        client: { name: d.clientName, tax_id: d.clientTaxId, email: d.clientEmail, city: d.clientCity },
+        title: d.title,
+        notes: d.notes,
+        issued: day(d.issueDate),
+        due: day(d.dueDate),
+        valid_until: day(d.validUntil),
+        sent: day(d.sentAt),
+        lines: d.lines.map((l) => ({ description: l.description, quantity: l.quantity, unit_price: l.unitPrice, discount_pct: l.discountPct, vat_rate: l.vatRate })),
+        tax_base: d.taxBase,
+        vat: d.vatTotal,
+        irpf: d.irpfTotal,
+        total: d.total,
+        paid: d.paidAmount,
+        payments: d.payments.map((p) => ({ amount: p.amount, date: day(p.date), method: p.method })),
+        company_id: d.companyId,
+        lead_id: d.leadId,
+        signature: signature ? { status: signature.status, sent: day(signature.sentAt), completed: day(signature.completedAt) } : null,
+        link: `/${tenantSlug}/billing/${d.id}`,
+      };
+    },
+
+    async create_document(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const kind = a.kind === "QUOTE" ? "QUOTE" : a.kind === "INVOICE" ? "INVOICE" : null;
+      if (!kind) return fail("Indica si es factura o presupuesto");
+      const input = await buildDocInput(null, a);
+      if ("error" in input) return fail(input.error);
+      const res = await createDocument(tenantSlug, kind, input);
+      if ("error" in res) return fail(res.error ?? "No se pudo crear");
+      const d = await prisma.invoice.findFirst({ where: { id: res.id, tenantId }, select: { kind: true, fullNumber: true, clientName: true, total: true } });
+      changes.push({ label: `${d ? docRef(d) : "Documento"} creado (${money(d?.total)})`.replace(/^./, (c) => c.toUpperCase()), href: `/${tenantSlug}/billing/${res.id}` });
+      return { ok: true, id: res.id, number: d?.fullNumber ?? null, total: d?.total ?? null };
+    },
+
+    async update_document(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const id = s(a.id);
+      const current = id ? await prisma.invoice.findFirst({ where: { id, tenantId }, include: { lines: true } }) : null;
+      if (!current) return fail("Documento no encontrado");
+      const input = await buildDocInput(docToInput(current), a);
+      if ("error" in input) return fail(input.error);
+      const res = await updateDocument(tenantSlug, current.id, input);
+      if ("error" in res) return fail(res.error ?? "No se pudo guardar");
+      const d = await prisma.invoice.findFirst({ where: { id: current.id, tenantId }, select: { kind: true, fullNumber: true, clientName: true, total: true } });
+      changes.push({ label: `${d ? docRef(d) : "Documento"} actualizado (${money(d?.total)})`.replace(/^./, (c) => c.toUpperCase()), href: `/${tenantSlug}/billing/${current.id}` });
+      return { ok: true, total: d?.total ?? null };
+    },
+
+    async set_quote_status(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const id = s(a.id);
+      const status = s(a.status) as "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED" | null;
+      if (!id || !status) return fail("Faltan datos");
+      const res = await setQuoteStatus(tenantSlug, id, status);
+      if ("error" in res) return fail(res.error ?? "No se pudo cambiar el estado");
+      const name = await nameOf("DOCUMENT", id);
+      changes.push({ label: `${name ?? "Presupuesto"}: ${statusLabel("QUOTE", status)}`.replace(/^./, (c) => c.toUpperCase()), href: `/${tenantSlug}/billing/${id}` });
+      return { ok: true };
+    },
+
+    async convert_quote_to_invoice(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const id = s(a.id);
+      if (!id) return fail("Falta el id");
+      const res = await convertQuoteToInvoice(tenantSlug, id);
+      if ("error" in res) return fail(res.error ?? "No se pudo convertir");
+      changes.push({ label: `Factura en borrador creada desde ${(await nameOf("DOCUMENT", id)) ?? "el presupuesto"}`, href: `/${tenantSlug}/billing/${res.id}` });
+      return { ok: true, invoice_id: res.id };
+    },
+
+    async register_payment(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const id = s(a.id);
+      const amount = Number(a.amount);
+      if (!id || !Number.isFinite(amount)) return fail("Faltan datos");
+      const res = await registerPayment(tenantSlug, id, { amount, date: s(a.date) ?? "", method: s(a.method) ?? undefined, notes: s(a.notes) ?? undefined });
+      if ("error" in res) return fail(res.error ?? "No se pudo registrar el cobro");
+      changes.push({ label: `Cobro de ${money(amount)} registrado en ${(await nameOf("DOCUMENT", id)) ?? "la factura"}`, href: `/${tenantSlug}/billing/${id}` });
+      return { ok: true };
+    },
+
+    async issue_invoice(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const d = await prisma.invoice.findFirst({ where: { id: s(a.id) ?? "", tenantId, kind: "INVOICE" }, select: { id: true, status: true, total: true, clientName: true, kind: true, fullNumber: true } });
+      if (!d) return fail("Factura no encontrada");
+      if (d.status !== "DRAFT") return fail("La factura ya está emitida");
+      if (!pending.some((p) => p.kind === "issue_invoice" && p.id === d.id))
+        pending.push({ kind: "issue_invoice", id: d.id, label: `Emitir ${docRef(d)} (${money(d.total)})` });
+      return { awaiting_user_confirmation: `Emitir ${docRef(d)}` };
+    },
+
+    async send_document_email(a) {
+      if (!billingOn) return fail("El módulo de Facturación no está instalado");
+      const d = await prisma.invoice.findFirst({ where: { id: s(a.id) ?? "", tenantId }, select: { id: true, kind: true, status: true, fullNumber: true, clientName: true } });
+      if (!d) return fail("Documento no encontrado");
+      if (d.kind === "INVOICE" && d.status === "DRAFT") return fail("La factura está en borrador: emítela antes de enviarla (issue_invoice)");
+      const to = s(a.to);
+      const subject = s(a.subject);
+      const body = s(a.body);
+      if (!to || !subject || !body) return fail("Faltan destinatario, asunto o mensaje");
+      pending.push({ kind: "send_document", id: d.id, label: `Enviar ${docRef(d)} a ${to}`, to, subject: subject.slice(0, 300), body: body.slice(0, 20000) });
+      return { awaiting_user_confirmation: `Enviar ${docRef(d)} a ${to}` };
+    },
+
+    // ---------------------------------------------------------------- Email
+    async list_emails(a) {
+      const text = s(a.text);
+      const rows = await prisma.emailActivity.findMany({
+        where: {
+          tenantId,
+          ...(s(a.person_id) ? { personId: s(a.person_id) } : {}),
+          ...(s(a.company_id) ? { companyId: s(a.company_id) } : {}),
+          ...(s(a.lead_id) ? { leadId: s(a.lead_id) } : {}),
+          ...(text ? { OR: [{ subject: { contains: text, mode: "insensitive" as const } }, { body: { contains: text, mode: "insensitive" as const } }, { toEmail: { contains: text, mode: "insensitive" as const } }, { fromEmail: { contains: text, mode: "insensitive" as const } }] } : {}),
+        },
+        orderBy: { sentAt: "desc" },
+        take: Math.min(Math.max(Number(a.limit) || 20, 1), 50),
+        select: { id: true, subject: true, direction: true, status: true, fromEmail: true, toEmail: true, sentAt: true, body: true },
+      });
+      return rows.map((e) => ({
+        id: e.id,
+        subject: e.subject,
+        direction: e.direction === "INBOUND" ? "recibido" : "enviado",
+        status: e.status,
+        from: e.fromEmail,
+        to: e.toEmail,
+        date: day(e.sentAt),
+        preview: e.body.slice(0, 200),
+      }));
+    },
+
+    async get_email(a) {
+      const e = await prisma.emailActivity.findFirst({ where: { id: s(a.id) ?? "", tenantId } });
+      if (!e) return fail("Email no encontrado");
+      return { id: e.id, subject: e.subject, body: e.body, direction: e.direction, status: e.status, from: e.fromEmail, to: e.toEmail, date: e.sentAt.toISOString(), person_id: e.personId, company_id: e.companyId, lead_id: e.leadId };
+    },
+
+    async send_email(a) {
+      const to = s(a.to);
+      const subject = s(a.subject);
+      const body = s(a.body);
+      if (!to || !subject || !body) return fail("Faltan destinatario, asunto o mensaje");
+      pending.push({
+        kind: "send_email",
+        label: `Enviar email «${subject.slice(0, 120)}» a ${to}`,
+        to,
+        subject: subject.slice(0, 300),
+        body: body.slice(0, 20000),
+        personId: s(a.person_id),
+        companyId: s(a.company_id),
+        leadId: s(a.lead_id),
+      });
+      return { awaiting_user_confirmation: `Email a ${to}` };
+    },
+
+    async log_email(a) {
+      const to = s(a.to);
+      const subject = s(a.subject);
+      const body = s(a.body);
+      if (!to || !subject || !body) return fail("Faltan datos");
+      const res = await sendOrLogEmail(tenantSlug, {
+        to,
+        subject,
+        body,
+        mode: "log",
+        direction: a.direction === "INBOUND" ? "INBOUND" : "OUTBOUND",
+        personId: s(a.person_id),
+        companyId: s(a.company_id),
+        leadId: s(a.lead_id),
+      });
+      if ("error" in res) return fail(res.error ?? "No se pudo registrar");
+      changes.push({ label: `Email registrado: ${subject}`, href: `/${tenantSlug}/emails` });
+      return { ok: true };
     },
   };
 
@@ -369,13 +699,24 @@ export function createToolbox(tenantSlug: string, ctx: TenantContext) {
   return { execute, changes, pending };
 }
 
-/** Runs confirmed deletions through the regular server actions (their own permission checks apply). */
-export async function runDeletions(tenantSlug: string, items: PendingDeletion[]) {
+/** Runs what the user confirmed through the regular server actions (their own permission checks apply). */
+export async function runPendingActions(tenantSlug: string, items: PendingAction[]) {
   const results: { label: string; ok: boolean; error?: string }[] = [];
   for (const it of items) {
-    const res =
-      it.type === "TASK" ? await deleteTask(tenantSlug, it.id) : it.type === "NOTE" ? await deleteNote(tenantSlug, it.id) : await deleteRecord(tenantSlug, it.type, it.id);
-    results.push("error" in res ? { label: it.label, ok: false, error: res.error } : { label: it.label, ok: true });
+    let res: { error?: string; success?: boolean };
+    if (it.kind === "issue_invoice") res = await issueInvoice(tenantSlug, it.id);
+    else if (it.kind === "send_document") res = await sendDocumentEmail(tenantSlug, it.id, { to: it.to, subject: it.subject, body: it.body, mode: "send" });
+    else if (it.kind === "send_email")
+      res = await sendOrLogEmail(tenantSlug, { to: it.to, subject: it.subject, body: it.body, mode: "send", personId: it.personId, companyId: it.companyId, leadId: it.leadId });
+    else if (it.type === "TASK") res = await deleteTask(tenantSlug, it.id);
+    else if (it.type === "NOTE") res = await deleteNote(tenantSlug, it.id);
+    else if (it.type === "DOCUMENT") res = await deleteDocument(tenantSlug, it.id);
+    else if (it.type === "EMAIL") res = await deleteEmail(tenantSlug, it.id);
+    else res = await deleteRecord(tenantSlug, it.type, it.id);
+    results.push(res.error ? { label: it.label, ok: false, error: res.error } : { label: it.label, ok: true });
   }
   return results;
 }
+
+/** @deprecated use runPendingActions */
+export const runDeletions = runPendingActions;

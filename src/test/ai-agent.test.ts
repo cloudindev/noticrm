@@ -6,10 +6,15 @@ const m = vi.hoisted(() => ({
   updateRecordField: vi.fn(),
   deleteRecord: vi.fn(),
   deleteTask: vi.fn(),
+  createDocument: vi.fn(),
+  issueInvoice: vi.fn(),
+  sendOrLogEmail: vi.fn(),
   prisma: {
+    invoice: { findFirst: vi.fn() },
     task: { findFirst: vi.fn(), updateMany: vi.fn(async () => ({ count: 1 })) },
     lead: { findFirst: vi.fn() },
     company: { findFirst: vi.fn() },
+    emailActivity: { findFirst: vi.fn() },
     person: { findFirst: vi.fn() },
     note: { findFirst: vi.fn() },
   },
@@ -28,11 +33,27 @@ vi.mock("@/features/records/actions", () => ({ updateRecordField: m.updateRecord
 vi.mock("@/features/companies/actions", () => ({ createCompany: vi.fn() }));
 vi.mock("@/features/people/actions", () => ({ createPerson: vi.fn() }));
 vi.mock("@/features/leads/actions", () => ({ createLead: vi.fn() }));
+vi.mock("@/features/invoicing/actions", () => ({
+  createDocument: m.createDocument,
+  issueInvoice: m.issueInvoice,
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
+  registerPayment: vi.fn(),
+  sendDocumentEmail: vi.fn(),
+  setQuoteStatus: vi.fn(),
+  convertQuoteToInvoice: vi.fn(),
+}));
+vi.mock("@/features/invoicing/server", async () => ({
+  ...(await vi.importActual<typeof import("@/features/invoicing/server")>("@/features/invoicing/server")),
+  getBillingSettings: vi.fn(async () => ({ defaultVatRate: 21, defaultIrpfRate: 0, paymentMethod: "Transferencia" })),
+}));
+vi.mock("@/features/emails/actions", () => ({ sendOrLogEmail: m.sendOrLogEmail, deleteEmail: vi.fn() }));
 
 import { runClaudeAgent } from "@/features/ai/providers/anthropic";
 import { runOpenAIAgent } from "@/features/ai/providers/openai";
 import { runGeminiAgent } from "@/features/ai/providers/gemini";
-import { AI_TOOLS, createToolbox, runDeletions } from "@/features/ai/tools";
+import { AI_TOOLS, createToolbox, runDeletions, runPendingActions, toolsFor } from "@/features/ai/tools";
+import { parseEmailDraft } from "@/features/ai/email-draft";
 import type { TenantContext } from "@/lib/tenant";
 
 const base = { apiKey: "k", model: "m", system: "sys", messages: [{ role: "user" as const, content: "crea una tarea" }], tools: AI_TOOLS };
@@ -87,7 +108,7 @@ describe("assistant tool loops", () => {
 });
 
 describe("assistant toolbox", () => {
-  const ctx = { userId: "u1", tenant: { id: "t1" }, membership: { role: "ADMIN", visibilityScope: "GLOBAL" } } as unknown as TenantContext;
+  const ctx = { userId: "u1", tenant: { id: "t1", modules: [] }, membership: { role: "ADMIN", visibilityScope: "GLOBAL" } } as unknown as TenantContext;
 
   it("creates tasks day-only (12:00 UTC like the UI) and reports the real change", async () => {
     m.createTask.mockResolvedValue({ success: true, task: { id: "tk1", dueDate: "2026-12-09T12:00:00.000Z", recordName: "Zanotta" } });
@@ -122,7 +143,7 @@ describe("assistant toolbox", () => {
     const out = JSON.parse(await box.execute("delete_records", { items: [{ type: "TASK", id: "tk1" }, { type: "TASK", id: "tk1" }] }));
     expect(out).toEqual({ awaiting_user_confirmation: ["tarea «Reunión con Zanotta»"], not_found: [] });
     expect(m.deleteTask).not.toHaveBeenCalled();
-    expect(box.pending).toEqual([{ type: "TASK", id: "tk1", label: "tarea «Reunión con Zanotta»" }]);
+    expect(box.pending).toEqual([{ kind: "delete", type: "TASK", id: "tk1", label: "tarea «Reunión con Zanotta»" }]);
 
     m.deleteTask.mockResolvedValue({ success: true });
     expect(await runDeletions("acme", box.pending)).toEqual([{ label: "tarea «Reunión con Zanotta»", ok: true }]);
@@ -133,5 +154,53 @@ describe("assistant toolbox", () => {
     const box = createToolbox("acme", ctx);
     expect(JSON.parse(await box.execute("drop_database", {}))).toMatchObject({ ok: false });
     expect(JSON.parse(await box.execute("get_record", { type: "INVOICE", id: "x" }))).toMatchObject({ ok: false });
+  });
+
+  const billingCtx = { ...ctx, tenant: { id: "t1", modules: ["billing"] } } as unknown as TenantContext;
+
+  it("offers billing tools only with the Facturación module", () => {
+    expect(toolsFor({ modules: [] }).map((t) => t.name)).not.toContain("create_document");
+    expect(toolsFor({ modules: [] }).map((t) => t.name)).toContain("send_email");
+    expect(toolsFor({ modules: ["billing"] }).map((t) => t.name)).toEqual(expect.arrayContaining(["create_document", "list_documents", "issue_invoice"]));
+  });
+
+  it("creates a quote with the client's fiscal data and default VAT", async () => {
+    m.prisma.company.findFirst.mockResolvedValue({ id: "c1", name: "Mercadona", legalName: "Mercadona S.A.", taxId: "A46103834", email: "a@m.es", addressCountry: "España", entityType: "COMPANY" });
+    m.createDocument.mockResolvedValue({ success: true, id: "q1" });
+    m.prisma.invoice.findFirst.mockResolvedValue({ kind: "QUOTE", fullNumber: "P2026-0007", clientName: "Mercadona S.A.", total: 1210 });
+    const box = createToolbox("acme", billingCtx);
+    const out = JSON.parse(await box.execute("create_document", { kind: "QUOTE", company_id: "c1", lines: [{ description: "Licencias", quantity: 2, unit_price: 500 }] }));
+    expect(out).toMatchObject({ ok: true, id: "q1", number: "P2026-0007" });
+    const [, kind, input] = m.createDocument.mock.calls[0];
+    expect(kind).toBe("QUOTE");
+    expect(input.companyId).toBe("c1");
+    expect(input.client).toMatchObject({ name: "Mercadona S.A.", taxId: "A46103834" });
+    expect(input.lines).toEqual([{ description: "Licencias", quantity: 2, unitPrice: 500, discountPct: 0, vatRate: 21 }]);
+    expect(box.changes[0].href).toBe("/acme/billing/q1");
+  });
+
+  it("issuing an invoice and sending emails wait for the user's confirmation", async () => {
+    m.prisma.invoice.findFirst.mockResolvedValue({ id: "i1", kind: "INVOICE", status: "DRAFT", fullNumber: null, clientName: "Mercadona S.A.", total: 100 });
+    const box = createToolbox("acme", billingCtx);
+    await box.execute("issue_invoice", { id: "i1" });
+    await box.execute("send_email", { to: "chiara@zanotta.it", subject: "Reunión", body: "Hola Chiara…" });
+    expect(m.issueInvoice).not.toHaveBeenCalled();
+    expect(m.sendOrLogEmail).not.toHaveBeenCalled();
+    expect(box.pending.map((p) => p.kind)).toEqual(["issue_invoice", "send_email"]);
+
+    m.issueInvoice.mockResolvedValue({ success: true });
+    m.sendOrLogEmail.mockResolvedValue({ error: "El envío de emails no está configurado" });
+    const results = await runPendingActions("acme", box.pending);
+    expect(m.issueInvoice).toHaveBeenCalledWith("acme", "i1");
+    expect(m.sendOrLogEmail).toHaveBeenCalledWith("acme", expect.objectContaining({ to: "chiara@zanotta.it", mode: "send" }));
+    expect(results.map((r) => r.ok)).toEqual([true, false]);
+  });
+});
+
+describe("AI email drafts", () => {
+  it("reads JSON (with or without code fences) and falls back to plain text", () => {
+    expect(parseEmailDraft('{"subject":"Re: Tarifa","body":"Hola Ana"}', "x")).toEqual({ subject: "Re: Tarifa", body: "Hola Ana" });
+    expect(parseEmailDraft('```json\n{"body":"Hola"}\n```', "Re: Hola")).toEqual({ subject: "Re: Hola", body: "Hola" });
+    expect(parseEmailDraft("Hola Ana,\ngracias.", "Re: X")).toEqual({ subject: "Re: X", body: "Hola Ana,\ngracias." });
   });
 });

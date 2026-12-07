@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowUp, CheckCircle2, Loader2, MessageSquare, Plus, Sparkles, Trash2, XCircle } from "lucide-react";
+import { ArrowUp, CheckCircle2, Loader2, MessageSquare, Plus, Send, Sparkles, Trash2, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -101,7 +101,7 @@ export function HomeClient(p: Props) {
     if (confirm) {
       const failed = Array.isArray(res.meta.resolved) ? res.meta.resolved.filter((r) => !r.ok).length : 0;
       if (failed) toast.error(`${failed} no se ${failed === 1 ? "pudo" : "pudieron"} eliminar`);
-      else toast.success("Eliminado");
+      else toast.success("Hecho");
       router.refresh();
     }
   };
@@ -389,6 +389,15 @@ function Kpi({ label, value, hint, href, accent }: { label: string; value: strin
 /** What the assistant really did (from the tools, not its own words) and deletions awaiting one confirmation. */
 function AssistantEffects({ meta, busy, onResolve }: { meta: AiMessageMeta; busy: boolean; onResolve?: (confirm: boolean) => void }) {
   if (!meta.changes?.length && !meta.pending?.length) return null;
+  const pend = meta.pending ?? [];
+  const onlyDeletes = pend.every((x) => !x.kind || x.kind === "delete");
+  const confirmLabel = onlyDeletes
+    ? "Confirmar eliminación"
+    : pend.every((x) => x.kind === "send_email" || x.kind === "send_document")
+      ? "Enviar"
+      : pend.every((x) => x.kind === "issue_invoice")
+        ? "Emitir"
+        : "Confirmar";
   return (
     <div className="mt-3 space-y-2">
       {meta.changes?.length ? (
@@ -408,11 +417,22 @@ function AssistantEffects({ meta, busy, onResolve }: { meta: AiMessageMeta; busy
         </ul>
       ) : null}
       {meta.pending?.length ? (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2.5 text-[13px]">
-          <div className="font-medium mb-1">{meta.pending.length === 1 ? "Eliminar:" : `Eliminar ${meta.pending.length} elementos:`}</div>
-          <ul className="mb-2 list-disc pl-5 text-muted-foreground">
-            {meta.pending.map((x) => (
-              <li key={x.id}>{x.label}</li>
+        <div className={cn("rounded-lg border px-3 py-2.5 text-[13px]", onlyDeletes ? "border-red-500/30 bg-red-500/5" : "border-[#2f6bff]/30 bg-[#2f6bff]/5")}>
+          <div className="font-medium mb-1">Pendiente de tu confirmación:</div>
+          <ul className="mb-2 space-y-1.5 pl-1 text-muted-foreground">
+            {meta.pending.map((x, i) => (
+              <li key={i}>
+                • {x.label}
+                {(x.kind === "send_email" || x.kind === "send_document") && (
+                  <details className="ml-3 mt-1">
+                    <summary className="cursor-pointer text-xs hover:text-foreground">Ver el email</summary>
+                    <div className="mt-1 rounded-md border border-border/60 bg-background p-2 text-xs text-foreground">
+                      <div className="font-medium">{x.subject}</div>
+                      <div className="mt-1 whitespace-pre-wrap">{x.body}</div>
+                    </div>
+                  </details>
+                )}
+              </li>
             ))}
           </ul>
           {!meta.resolved ? (
@@ -422,9 +442,12 @@ function AssistantEffects({ meta, busy, onResolve }: { meta: AiMessageMeta; busy
                   type="button"
                   disabled={busy}
                   onClick={() => onResolve(true)}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md bg-red-600 px-2.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-white disabled:opacity-50",
+                    onlyDeletes ? "bg-red-600 hover:bg-red-700" : "bg-[#2f6bff] hover:bg-[#2f6bff]/90"
+                  )}
                 >
-                  {busy ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Confirmar eliminación
+                  {busy ? <Loader2 size={12} className="animate-spin" /> : onlyDeletes ? <Trash2 size={12} /> : <Send size={12} />} {confirmLabel}
                 </button>
                 <button type="button" disabled={busy} onClick={() => onResolve(false)} className="h-7 rounded-md border border-border px-2.5 text-xs hover:bg-muted">
                   Cancelar
@@ -439,7 +462,7 @@ function AssistantEffects({ meta, busy, onResolve }: { meta: AiMessageMeta; busy
             <ul className="space-y-0.5 text-xs">
               {meta.resolved.map((r, i) => (
                 <li key={i} className={r.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}>
-                  {r.ok ? `✓ Eliminado: ${r.label}` : `✗ ${r.label}: ${r.error}`}
+                  {r.ok ? `✓ Hecho: ${r.label}` : `✗ ${r.label}: ${r.error}`}
                 </li>
               ))}
             </ul>
