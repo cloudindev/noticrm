@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
+  ChevronUp,
   Columns3,
   Download,
+  GripVertical,
   ListFilter,
   Plus,
   Search,
@@ -19,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +35,7 @@ import { deleteRecord } from "../actions";
 import { importRecords } from "../import-actions";
 import { downloadFile, parseCsv, toCsv } from "./csv";
 import { rememberListOrder } from "./record-nav";
+import { columnPrefsKey, moveKey, parseColumnPrefs, readColumnPrefs, resolveColumns, subscribeColumnPrefs, writeColumnPrefs } from "../column-prefs";
 
 export type Column<R> = {
   key: string;
@@ -83,13 +88,60 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(null);
   const [filters, setFilters] = useState<Filter[]>([]);
-  const [hidden, setHidden] = useState<Set<string>>(new Set(p.columns.filter((c) => c.hidden).map((c) => c.key)));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [importOpen, setImportOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const visibleCols = p.columns.filter((c) => !hidden.has(c.key));
   const colByKey = useMemo(() => Object.fromEntries(p.columns.map((c) => [c.key, c])), [p.columns]);
+
+  // Column order and visibility: saved per viewer (this browser), per workspace and entity.
+  const prefsKey = columnPrefsKey(p.tenantSlug, p.entityType);
+  const rawPrefs = useSyncExternalStore(subscribeColumnPrefs, () => readColumnPrefs(prefsKey), () => null);
+  const { order, hidden } = useMemo(() => resolveColumns(p.columns, parseColumnPrefs(rawPrefs)), [p.columns, rawPrefs]);
+  const orderedCols = order.map((k) => colByKey[k]).filter(Boolean);
+  const visibleCols = orderedCols.filter((c) => !hidden.has(c.key));
+  const saveLayout = (nextOrder: string[], nextHidden: Set<string>) => writeColumnPrefs(prefsKey, { order: nextOrder.slice(1), hidden: [...nextHidden] });
+  const toggleHidden = (key: string) => {
+    const n = new Set(hidden);
+    if (n.has(key)) n.delete(key);
+    else n.add(key);
+    saveLayout(order, n);
+  };
+  const moveColumn = (key: string, target: string) => {
+    if (key === order[0] || target === order[0]) return;
+    saveLayout(moveKey(order, key, target), hidden);
+  };
+  // Drag and drop (table headers and the Columnas list).
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
+  const dragProps = (key: string) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      setDragKey(key);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", key);
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (!dragKey) return;
+      e.preventDefault();
+      if (overKey !== key) setOverKey(key);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      if (dragKey) moveColumn(dragKey, key);
+      setDragKey(null);
+      setOverKey(null);
+    },
+    onDragEnd: () => {
+      setDragKey(null);
+      setOverKey(null);
+    },
+  });
+  /** Where the dragged column would land: a line on the left or right edge of the target. */
+  const dropEdge = (key: string) => {
+    if (!dragKey || overKey !== key || dragKey === key) return null;
+    return order.indexOf(dragKey) < order.indexOf(key) ? "right" : "left";
+  };
 
   const processed = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -203,7 +255,7 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
 
   const exportCsv = () => {
     const rows = selected.size ? processed.filter((r) => selected.has(r.id)) : processed;
-    const cols = p.columns;
+    const cols = orderedCols;
     downloadFile(
       `${p.exportName}-${new Date().toISOString().slice(0, 10)}.csv`,
       toCsv(
@@ -352,31 +404,62 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
             </>
           )}
           {!p.renderBody && (
-            <DropdownMenu>
-              <DropdownMenuTrigger className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-border/60 text-xs font-medium text-muted-foreground hover:bg-muted/50">
+            <Popover>
+              <PopoverTrigger className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-border/60 text-xs font-medium text-muted-foreground hover:bg-muted/50">
                 <Columns3 size={14} /> Columnas
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {p.columns.slice(1).map((c) => (
-                  <DropdownMenuItem
-                    key={c.key}
-                    closeOnClick={false}
-                    className="text-xs cursor-pointer gap-2"
-                    onClick={() =>
-                      setHidden((h) => {
-                        const n = new Set(h);
-                        if (n.has(c.key)) n.delete(c.key);
-                        else n.add(c.key);
-                        return n;
-                      })
-                    }
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-1.5">
+                <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">Arrastra para cambiar el orden. También puedes arrastrar las cabeceras de la tabla.</p>
+                {orderedCols.slice(1).map((c, i, list) => {
+                  const edge = dropEdge(c.key);
+                  return (
+                    <div
+                      key={c.key}
+                      {...dragProps(c.key)}
+                      className={cn(
+                        "group/col flex items-center gap-1.5 h-8 pl-1 pr-1 rounded-md text-xs hover:bg-muted/60",
+                        dragKey === c.key && "opacity-40",
+                        edge === "left" && "shadow-[inset_0_2px_0_#2f6bff]",
+                        edge === "right" && "shadow-[inset_0_-2px_0_#2f6bff]"
+                      )}
+                    >
+                      <GripVertical size={13} className="shrink-0 cursor-grab text-muted-foreground/50" />
+                      <button type="button" onClick={() => toggleHidden(c.key)} className="flex flex-1 min-w-0 items-center gap-2 h-full text-left">
+                        <Checkbox checked={!hidden.has(c.key)} className="h-3.5 w-3.5 pointer-events-none" />
+                        <span className="truncate">{c.label}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() => moveColumn(c.key, list[i - 1].key)}
+                        aria-label={`Mover ${c.label} arriba`}
+                        className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded text-muted-foreground opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 hover:bg-muted disabled:invisible"
+                      >
+                        <ChevronUp size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === list.length - 1}
+                        onClick={() => moveColumn(c.key, list[i + 1].key)}
+                        aria-label={`Mover ${c.label} abajo`}
+                        className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded text-muted-foreground opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 hover:bg-muted disabled:invisible"
+                      >
+                        <ChevronDown size={13} />
+                      </button>
+                    </div>
+                  );
+                })}
+                {rawPrefs && (
+                  <button
+                    type="button"
+                    onClick={() => writeColumnPrefs(prefsKey, null)}
+                    className="mt-1 w-full rounded-md border-t border-border/50 px-2 pt-2 pb-1 text-left text-xs text-muted-foreground hover:text-foreground"
                   >
-                    <Checkbox checked={!hidden.has(c.key)} className="h-3.5 w-3.5 pointer-events-none" />
-                    {c.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                    Restablecer columnas
+                  </button>
+                )}
+              </PopoverContent>
+            </Popover>
           )}
         </div>
       </div>
@@ -398,10 +481,16 @@ export function RecordTable<R extends { id: string }>(p: Props<R>) {
                   {visibleCols.map((c, i) => (
                     <th
                       key={c.key}
+                      {...(i > 0 ? dragProps(c.key) : {})}
+                      title={i > 0 ? "Arrastra para mover la columna" : undefined}
                       style={{ width: c.width, minWidth: c.width }}
                       className={cn(
                         "h-9 border-b border-r border-border/50 px-3 text-left font-medium text-muted-foreground whitespace-nowrap bg-background",
-                        i === 0 && "sticky left-10 z-30"
+                        i === 0 && "sticky left-10 z-30",
+                        i > 0 && "cursor-grab active:cursor-grabbing",
+                        dragKey === c.key && "opacity-40",
+                        dropEdge(c.key) === "left" && "shadow-[inset_2px_0_0_#2f6bff]",
+                        dropEdge(c.key) === "right" && "shadow-[inset_-2px_0_0_#2f6bff]"
                       )}
                     >
                       <button
