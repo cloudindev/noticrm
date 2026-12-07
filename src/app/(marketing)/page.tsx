@@ -184,7 +184,7 @@ const MODULES: Module[] = [
   {
     title: "Gestor documental",
     category: "Productividad",
-    text: "Planos, contratos y presupuestos en la ficha de cada empresa y oportunidad.",
+    text: "Documentos, contratos y planos en la ficha de cada empresa y oportunidad.",
     logo: (
       <span className="flex size-10 items-center justify-center rounded-[11px] bg-amber-500 text-white">
         <FolderOpen className="size-5" />

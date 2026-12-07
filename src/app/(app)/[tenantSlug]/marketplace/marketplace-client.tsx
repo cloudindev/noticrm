@@ -66,6 +66,32 @@ const MODULES: Mod[] = [
     features: ["5 firmas de bienvenida", "Verificación opcional por SMS", "Informe de evidencias"],
   },
   {
+    id: "docs",
+    title: "Gestor Documental",
+    description: "Sube documentos, contratos y planos a cada empresa y oportunidad, y encuéntralos en su ficha. Incluido en todos los espacios de trabajo.",
+    category: "Productividad",
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-amber-500 text-white">
+        <FolderOpen size={24} />
+      </span>
+    ),
+    brandLogo: true,
+    available: true,
+    features: ["Pestaña Documentos en empresas y oportunidades", "Vista previa de PDF e imágenes", "Archivos privados del espacio de trabajo"],
+  },
+  {
+    id: "chatgpt",
+    title: "ChatGPT",
+    description:
+      "Gestiona tus ventas desde ChatGPT: consulta y actualiza empresas, contactos, oportunidades, tareas, emails y facturación, con tarjetas de NotiCRM dentro del chat.",
+    category: "Integraciones",
+    icon: <ChatGptLogo className="size-[46px] rounded-[13px]" />,
+    brandLogo: true,
+    available: true,
+    badge: "Nuevo",
+    features: ["Resumen del día y brief de oportunidades", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
+  },
+  {
     id: "cf7",
     title: "Formularios CF7 WordPress",
     description:
@@ -80,18 +106,6 @@ const MODULES: Mod[] = [
     available: true,
     badge: "Nuevo",
     features: ["Plugin gratuito CF7 to Webhook", "Sin contactos duplicados", "Responsable asignado automáticamente"],
-  },
-  {
-    id: "chatgpt",
-    title: "ChatGPT",
-    description:
-      "Gestiona tus ventas desde ChatGPT: consulta y actualiza empresas, contactos, oportunidades, tareas, emails y facturación, con tarjetas de NotiCRM dentro del chat.",
-    category: "Integraciones",
-    icon: <ChatGptLogo className="size-[46px] rounded-[13px]" />,
-    brandLogo: true,
-    available: true,
-    badge: "Nuevo",
-    features: ["Resumen del día y brief de oportunidades", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
   },
   {
     id: "google",
@@ -128,20 +142,6 @@ const MODULES: Mod[] = [
       </span>
     ),
     brandLogo: true,
-  },
-  {
-    id: "docs",
-    title: "Gestor Documental",
-    description: "Sube planos, contratos y presupuestos a cada empresa y oportunidad, y encuéntralos en su ficha. Incluido en todos los espacios de trabajo.",
-    category: "Productividad",
-    icon: (
-      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-amber-500 text-white">
-        <FolderOpen size={24} />
-      </span>
-    ),
-    brandLogo: true,
-    available: true,
-    features: ["Pestaña Documentos en empresas y oportunidades", "Vista previa de PDF e imágenes", "Archivos privados del espacio de trabajo"],
   },
   {
     id: "meta-leads",
