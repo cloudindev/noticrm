@@ -357,6 +357,9 @@ model Lead {
   notes       String?   @db.Text
   dueDate     DateTime?
   ownerId     String?
+  // Web form submitter not yet saved as a Person ({ name, lastName, email, phone, jobTitle, city }).
+  // The contact is created when the opportunity is won (or saved by hand).
+  pendingContact Json?
 
   tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   company Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)

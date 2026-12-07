@@ -6,6 +6,7 @@ import { getActivities, getMembers, getNotes, getTasks } from "@/lib/queries";
 import { personName } from "@/lib/crm";
 import { LeadRecord } from "@/features/leads/components/lead-record";
 import { neighbours } from "@/features/records/nav";
+import { parsePendingContact } from "@/features/leads/pending-contact";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 import Link from "next/link";
@@ -34,7 +35,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
     prisma.lead.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
   ]);
 
-  const { company, person, emails, ...fields } = lead;
+  const { company, person, emails, pendingContact, ...fields } = lead;
 
   // Facturación module: quotes & invoices linked to this opportunity.
   const billing = isBillingInstalled(ctx.tenant);
@@ -57,6 +58,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
       lead={JSON.parse(JSON.stringify(fields))}
       company={company ? { id: company.id, name: company.name, logoUrl: company.logoUrl, sector: company.sector, city: company.addressCity } : null}
       contacts={[...contacts.values()]}
+      pendingContact={person ? null : parsePendingContact(pendingContact)}
       emails={emails.map((e) => ({
         id: e.id,
         subject: e.subject,

@@ -17,6 +17,7 @@ import { parseAmount } from "@/lib/crm-client";
 import { provinceFromZip, provincesFor } from "@/lib/geo";
 import { FIELDS_BY_ENTITY, type FieldDef } from "./fields";
 import { isStage, stageLabel, stageProbability } from "@/features/leads/constants";
+import { savePendingContact } from "@/features/leads/pending-contact-server";
 
 const SECTION: Record<EntityType, Section> = { COMPANY: "companies", PERSON: "people", LEAD: "leads" };
 
@@ -186,6 +187,8 @@ export async function updateRecordField(
             : `cambió ${def.label.toLowerCase()} a ${shown}`,
       data: { field, value: value instanceof Date ? value.toISOString() : (value as string | number | null) },
     });
+    // A won opportunity from the web form: its submitter becomes a real contact now.
+    if (entityType === "LEAD" && field === "status" && value === "WON") await savePendingContact(ctx.tenant.id, id, ctx.userId);
 
     revalidateTenant(tenantSlug);
     // Other fields this save changed too (e.g. the province after a country/postal code change).

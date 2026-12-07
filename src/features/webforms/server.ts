@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { logActivity, logoFromWebsite } from "@/lib/crm";
 import { stageProbability } from "@/features/leads/constants";
 import { contactName, leadNotes, type WebFormSubmission } from "./parse";
+import type { PendingContact } from "@/features/leads/pending-contact";
 
 export const CF7_MODULE = "cf7";
 
@@ -42,11 +43,10 @@ async function resolveOwner(tenantId: string, preferred: string | null) {
   return fallback?.userId ?? null;
 }
 
-const fill = <T,>(current: T | null | undefined, incoming: T | null) => (current ? undefined : incoming ?? undefined);
-
 /**
- * Creates (or reuses) the contact and company and always creates a new lead with source "Web".
- * Contacts are matched by email (case-insensitive), then by phone; companies by name.
+ * Creates (or reuses) the company and always creates a new lead with source "Web", stage "Lead".
+ * An existing contact (email, case-insensitive, then phone) is linked; a new one is kept on the lead
+ * as `pendingContact` and only saved as a Person when the opportunity is won. Companies match by name.
  */
 export async function ingestWebForm(endpoint: { id: string; tenantId: string; ownerId: string | null }, s: WebFormSubmission, origin: string | null) {
   const tenantId = endpoint.tenantId;
@@ -80,33 +80,18 @@ export async function ingestWebForm(endpoint: { id: string; tenantId: string; ow
     }
   }
 
-  // Contact
+  // Contact: an existing person (same email, then phone) is linked as is. A new submitter is not
+  // saved as a Person yet: their details stay on the opportunity until it is won.
   const match = s.email
     ? await prisma.person.findFirst({ where: { tenantId, email: { equals: s.email, mode: "insensitive" } }, orderBy: { createdAt: "asc" } })
     : s.phone
       ? await prisma.person.findFirst({ where: { tenantId, phone: s.phone }, orderBy: { createdAt: "asc" } })
       : null;
-  let personId: string;
-  let personCreated = false;
-  if (match) {
-    personId = match.id;
-    const data = {
-      phone: fill(match.phone, s.phone),
-      email: fill(match.email, s.email),
-      jobTitle: fill(match.jobTitle, s.jobTitle),
-      city: fill(match.city, s.city),
-      companyId: fill(match.companyId, companyId),
-    };
-    if (Object.values(data).some((v) => v !== undefined)) await prisma.person.update({ where: { id: match.id }, data });
-    if (!companyId && match.companyId) companyId = match.companyId;
-  } else {
-    const p = await prisma.person.create({
-      data: { tenantId, ownerId, companyId, name, lastName, email: s.email, phone: s.phone, jobTitle: s.jobTitle, city: s.city },
-      select: { id: true },
-    });
-    personId = p.id;
-    personCreated = true;
-  }
+  const personId = match?.id ?? null;
+  if (!companyId && match?.companyId) companyId = match.companyId;
+  const pendingContact: PendingContact | null = match
+    ? null
+    : { name, lastName, email: s.email, phone: s.phone, jobTitle: s.jobTitle, city: s.city };
 
   // Lead (always new: each submission is a new request)
   const who = s.company ?? [name, lastName].filter(Boolean).join(" ");
@@ -116,6 +101,7 @@ export async function ingestWebForm(endpoint: { id: string; tenantId: string; ow
       ownerId,
       companyId,
       personId,
+      pendingContact: pendingContact ?? undefined,
       name: (s.subject ? `${s.subject} · ${who}` : `Formulario web · ${who}`).slice(0, 200),
       status: "LEAD",
       source: "Web",
@@ -132,8 +118,7 @@ export async function ingestWebForm(endpoint: { id: string; tenantId: string; ow
 
   const via = "desde un formulario web";
   await logActivity({ tenantId, entityType: "LEAD", entityId: lead.id, type: "CREATED", summary: `creó la oportunidad ${via}` });
-  if (personCreated) await logActivity({ tenantId, entityType: "PERSON", entityId: personId, type: "CREATED", summary: `creó el contacto ${via}` });
-  else await logActivity({ tenantId, entityType: "PERSON", entityId: personId, type: "LINKED", summary: `vinculó una nueva oportunidad ${via}` });
+  if (personId) await logActivity({ tenantId, entityType: "PERSON", entityId: personId, type: "LINKED", summary: `vinculó una nueva oportunidad ${via}` });
   if (companyId) {
     await logActivity({
       tenantId,
@@ -144,5 +129,5 @@ export async function ingestWebForm(endpoint: { id: string; tenantId: string; ow
     });
   }
 
-  return { leadId: lead.id, personId, companyId, personCreated, companyCreated };
+  return { leadId: lead.id, personId, companyId, companyCreated };
 }

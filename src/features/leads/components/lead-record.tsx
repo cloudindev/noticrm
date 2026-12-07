@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Building2, Check, Mail, Phone, Plus, Target, Trophy, XCircle } from "lucide-react";
+import { Building2, Check, Clock, Mail, Phone, Plus, Target, Trophy, UserPlus, XCircle } from "lucide-react";
 import { RecordShell } from "@/features/records/components/record-shell";
 import { EditableDescription, RecordAttributes } from "@/features/records/components/record-attributes";
 import { RecordNotes } from "@/features/records/components/record-notes";
@@ -24,12 +24,16 @@ import { es } from "date-fns/locale";
 import { EmailComposer, EmailList, type EmailDTO } from "@/features/emails/components/email-composer";
 import { RecordNav } from "@/features/records/components/record-nav";
 import type { RecordNeighbours } from "@/features/records/nav";
+import { pendingContactName, type PendingContact } from "../pending-contact";
+import { savePendingContactNow } from "../actions";
 
 interface Props {
   tenantSlug: string;
   lead: Record<string, unknown> & { id: string; name: string };
   company: { id: string; name: string; logoUrl: string | null; sector: string | null; city: string | null } | null;
   contacts: { id: string; name: string; jobTitle: string | null; email: string | null; phone: string | null; primary: boolean }[];
+  /** Web form submitter not saved as a contact yet (it is when the opportunity is won). */
+  pendingContact: PendingContact | null;
   emails: EmailDTO[];
   members: MemberItem[];
   notes: NoteDTO[];
@@ -53,6 +57,14 @@ export function LeadRecord(p: Props) {
     setValues(p.lead);
   }
   const [emailOpen, setEmailOpen] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
+  const saveContact = async () => {
+    setSavingContact(true);
+    const res = await savePendingContactNow(p.tenantSlug, p.lead.id);
+    setSavingContact(false);
+    if ("error" in res) return toast.error(res.error);
+    toast.success(res.created ? "Contacto guardado" : "Vinculado al contacto que ya existía");
+  };
   const onChange = (field: string, value: unknown) => setValues((v) => ({ ...v, [field]: value }));
   const name = (values.name as string) || p.lead.name;
   const stage = String(values.status);
@@ -223,8 +235,43 @@ export function LeadRecord(p: Props) {
         </div>
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">Contactos</h3>
+          {p.pendingContact && (
+            <div className="flex items-center gap-3 rounded-xl border border-dashed border-amber-400/60 bg-amber-50/40 dark:bg-amber-500/5 p-3">
+              <div className="h-8 w-8 shrink-0 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs font-semibold flex items-center justify-center">
+                {initialsOf(pendingContactName(p.pendingContact))}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium truncate">
+                  {pendingContactName(p.pendingContact)}
+                  <span className="ml-2 inline-flex items-center gap-1 text-[10px] uppercase font-semibold text-amber-700 dark:text-amber-400">
+                    <Clock size={10} /> Sin guardar
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-0.5 break-all">
+                  {p.pendingContact.jobTitle}
+                  {p.pendingContact.email && (
+                    <a href={`mailto:${p.pendingContact.email}`} className="flex items-center gap-1 hover:text-foreground">
+                      <Mail size={11} /> {p.pendingContact.email}
+                    </a>
+                  )}
+                  {p.pendingContact.phone && (
+                    <a href={`tel:${p.pendingContact.phone}`} className="flex items-center gap-1 hover:text-foreground">
+                      <Phone size={11} /> {p.pendingContact.phone}
+                    </a>
+                  )}
+                </div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">Llegó por el formulario web. Se guardará como contacto al ganar la oportunidad.</div>
+              </div>
+              {p.permissions.canCreate && (
+                <Button variant="outline" size="sm" className="gap-1.5 shrink-0" disabled={savingContact} onClick={saveContact}>
+                  <UserPlus size={13} /> Guardar ya
+                </Button>
+              )}
+            </div>
+          )}
           {p.contacts.length === 0 ? (
-            <p className="text-sm text-muted-foreground border border-dashed rounded-xl p-4 text-center">Sin contactos vinculados.</p>
+            !p.pendingContact && 
+<p className="text-sm text-muted-foreground border border-dashed rounded-xl p-4 text-center">Sin contactos vinculados.</p>
           ) : (
             <div className="space-y-2">
               {p.contacts.map((c) => (
@@ -372,7 +419,7 @@ export function LeadRecord(p: Props) {
         open={emailOpen}
         onOpenChange={setEmailOpen}
         tenantSlug={p.tenantSlug}
-        defaultTo={primary?.email ?? ""}
+        defaultTo={primary?.email ?? p.pendingContact?.email ?? ""}
         personId={primary?.id ?? null}
         companyId={p.company?.id ?? null}
         leadId={p.lead.id}
