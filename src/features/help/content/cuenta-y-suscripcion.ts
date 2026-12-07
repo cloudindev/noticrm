@@ -1,4 +1,6 @@
-import { PLAN, TRIAL_DAYS } from "@/features/billing/plans";
+import { MIN_SEAT_PRICE, PLAN, PRICE_TIERS, TRIAL_DAYS, tierLabel } from "@/features/billing/plans";
+
+const TIERS_TEXT = PRICE_TIERS.map((t, i) => `${tierLabel(i)}: ${t.price} €`).join(" · ");
 import type { HelpArticle } from "../types";
 
 const category = "cuenta-y-suscripcion";
@@ -59,11 +61,11 @@ export const CUENTA_Y_SUSCRIPCION: HelpArticle[] = [
     category,
     slug: "suscripcion",
     title: "Activar la suscripción de NotiCRM",
-    summary: `Un solo plan de ${PLAN.price} € por usuario y mes + IVA, con todo incluido. Actívalo antes de que termine la prueba.`,
+    summary: `Un solo plan con todo incluido, de ${PLAN.price} € a ${MIN_SEAT_PRICE} € por usuario y mes + IVA según el tamaño del equipo.`,
     keywords: ["suscripcion", "plan", "precio", "pagar", "activar", "tarjeta", "prueba gratuita", "trial"],
     audience: "Administradores",
     popular: true,
-    intro: `NotiCRM tiene un único plan, con todas las funcionalidades y módulos, por ${PLAN.price} € por usuario y mes + IVA. Cada espacio de trabajo empieza con ${TRIAL_DAYS} días de prueba gratis, sin tarjeta.`,
+    intro: `NotiCRM tiene un único plan, con todas las funcionalidades y módulos, que se paga por usuario y mes + IVA. Cuanto más grande es el equipo, menos cuesta cada usuario (${TIERS_TEXT}). Cada espacio de trabajo empieza con ${TRIAL_DAYS} días de prueba gratis, sin tarjeta.`,
     steps: [
       { title: "Abre Suscripción", path: ["Menú de usuario", "Suscripción"], body: "Verás el estado («Prueba gratuita», «Activa», «Pago pendiente» o «Prueba finalizada»), los usuarios y el total mensual." },
       { title: "Pulsa «Activar suscripción»", body: "Se abre el pago seguro de Stripe." },
@@ -81,7 +83,7 @@ export const CUENTA_Y_SUSCRIPCION: HelpArticle[] = [
       },
       {
         q: "¿Cómo se cobra cuando añado o quito usuarios?",
-        a: "El número de usuarios se ajusta solo al invitar o revocar miembros, y Stripe prorratea la diferencia.",
+        a: "El número de usuarios se ajusta solo al invitar o revocar miembros, y Stripe prorratea la diferencia. Si cambias de tramo, todos los usuarios pasan a pagar el precio del nuevo tramo.",
       },
       { q: "No soy administrador", a: "Solo los administradores pueden activar la suscripción. Pídeselo a uno." },
     ],

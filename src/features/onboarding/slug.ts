@@ -16,6 +16,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "reset-password", "invite", "invites", "onboarding", "settings", "account", "billing", "home",
   "dashboard", "terms", "privacy", "legal", "cookies", "pricing", "precios", "help", "ayuda", "support",
   "soporte", "docs", "blog", "about", "contact", "contacto", "status", "security", "new", "auth",
+  // Public product pages
+  "funcionalidades", "features", "crm-con-ia", "ia", "facturacion", "firma-electronica", "firma",
   // Framework / static files
   "_next", "static", "public", "assets", "fonts", "images", "img", "favicon-ico", "icon-svg", "robots-txt",
   "sitemap-xml", "opengraph-image", "manifest", "sw",

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { PLAN, TRIAL_DAYS } from "@/features/billing/plans";
+import { MIN_SEAT_PRICE, TRIAL_DAYS } from "@/features/billing/plans";
 
 export const alt = "NotiCRM: el CRM con IA, de la primera llamada a la factura";
 export const size = { width: 1200, height: 630 };
@@ -97,7 +97,7 @@ export default async function OpengraphImage() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: "auto", fontSize: 22, color: MUTED }}>
-            <span style={{ color: BRAND, fontWeight: 600 }}>{PLAN.price} € por usuario y mes</span>
+            <span style={{ color: BRAND, fontWeight: 600 }}>Desde {MIN_SEAT_PRICE} € por usuario y mes</span>
             <span>·</span>
             <span>{TRIAL_DAYS} días gratis, sin tarjeta</span>
           </div>

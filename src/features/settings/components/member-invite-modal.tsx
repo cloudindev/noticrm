@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Building2, Users, Target, CheckSquare, Shield, ShieldAlert, ArrowRight, Save, Loader2, ArrowLeft, Crown, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { PLAN } from "@/features/billing/plans";
+import { MIN_SEAT_PRICE, PLAN } from "@/features/billing/plans";
 
 import { inviteMemberAction, updateMemberPermissionsAction } from "../members.actions";
 // Type-only import: erased at build time, so no server code reaches the client bundle.
@@ -159,7 +159,7 @@ export function MemberInviteModal({
               <DialogTitle className="text-lg font-semibold">{mode === "INVITE" ? "Invitar al equipo" : "Editar miembro"}</DialogTitle>
               <DialogDescription className="text-xs mt-1">
                 {mode === "INVITE"
-                  ? `Recibirá un email con un enlace para unirse. Cada miembro suma ${PLAN.price} € al mes a la suscripción.`
+                  ? `Recibirá un email con un enlace para unirse. Cada miembro se suma a la suscripción: de ${MIN_SEAT_PRICE} a ${PLAN.price} € al mes por usuario, según el tamaño del equipo.`
                   : memberLabel}
               </DialogDescription>
             </div>

@@ -5,7 +5,8 @@ import type Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 import { actionError, requireActionContext } from "@/lib/tenant";
-import { billingState, PLAN } from "./plans";
+import { billingState } from "./plans";
+import { ensureSeatPrice } from "./server/seat-price";
 
 const NOT_CONFIGURED = "Los pagos no están configurados en este entorno.";
 /** Stripe rejects a subscription trial_end less than 48 hours in the future. */
@@ -52,19 +53,12 @@ export async function createCheckoutSessionAction(tenantSlug: string) {
       await prisma.tenant.update({ where: { id: ctx.tenant.id }, data: { stripeCustomerId: customerId } });
     }
 
-    const priceId = process.env.STRIPE_PRICE_ID;
-    const lineItem: NonNullable<Stripe.Checkout.SessionCreateParams["line_items"]>[number] = priceId
-      ? { price: priceId, quantity: seats }
-      : {
-          quantity: seats,
-          price_data: {
-            currency: PLAN.currency,
-            unit_amount: PLAN.unitAmount,
-            recurring: { interval: PLAN.interval },
-            product_data: { name: PLAN.name },
-            tax_behavior: "exclusive",
-          },
-        };
+    // Volume-tiered price (49/41/39/35 € per seat): Checkout's inline price_data can't express
+    // tiers, so the price lives in Stripe and is created the first time it's needed.
+    const lineItem: NonNullable<Stripe.Checkout.SessionCreateParams["line_items"]>[number] = {
+      price: await ensureSeatPrice(stripe),
+      quantity: seats,
+    };
 
     // Paying during the free trial keeps the remaining free days (Stripe needs trial_end ≥ 48h ahead).
     const trialEndMs = state.trialEndsAt.getTime();

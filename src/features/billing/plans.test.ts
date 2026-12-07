@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { billingState, formatEuros, PLAN, STATUS_LABEL, TRIAL_DAYS, trialEndFor, type BillingTenant } from "./plans";
+import { billingState, formatEuros, MIN_SEAT_PRICE, monthlyTotal, PLAN, PRICE_TIERS, seatPrice, STATUS_LABEL, tierDiscount, tierLabel, TRIAL_DAYS, trialEndFor, type BillingTenant } from "./plans";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-06-15T12:00:00Z");
@@ -37,7 +37,7 @@ describe("billingState", () => {
   describe("trialing", () => {
     it("a fresh workspace is trialing, writable, unsubscribed", () => {
       const s = billingState({ createdAt: NOW });
-      expect(s).toMatchObject({ status: "trialing", subscribed: false, readOnly: false, trialDaysLeft: 14, renewsAt: null, seats: 1, monthlyTotal: PLAN.price });
+      expect(s).toMatchObject({ status: "trialing", subscribed: false, readOnly: false, trialDaysLeft: 14, renewsAt: null, seats: 1, monthlyTotal: PLAN.price, seatPrice: PLAN.price });
     });
 
     it("rounds trialDaysLeft up to whole days", () => {
@@ -88,7 +88,7 @@ describe("billingState", () => {
 
     it("bills per seat (minimum 1)", () => {
       const t = tenant({ subscriptionStatus: "active" });
-      expect(billingState(t, { seats: 5 })).toMatchObject({ seats: 5, monthlyTotal: 5 * PLAN.price });
+      expect(billingState(t, { seats: 5 })).toMatchObject({ seats: 5, seatPrice: 41, monthlyTotal: 205 });
       expect(billingState(t, { seats: 0 })).toMatchObject({ seats: 1, monthlyTotal: PLAN.price });
       expect(billingState(t, { seats: -3 }).seats).toBe(1);
     });
@@ -140,5 +140,30 @@ describe("labels", () => {
 
   it("the plan's Stripe amount matches its euro price", () => {
     expect(PLAN.unitAmount).toBe(PLAN.price * 100);
+  });
+});
+
+describe("volume price tiers", () => {
+  it("charges every seat at the price of the workspace's tier", () => {
+    expect([1, 2, 3, 5, 6, 10, 11, 40].map(seatPrice)).toEqual([49, 49, 41, 41, 39, 39, 35, 35]);
+    expect(monthlyTotal(2)).toBe(98);
+    expect(monthlyTotal(3)).toBe(123);
+    expect(monthlyTotal(10)).toBe(390);
+    expect(monthlyTotal(11)).toBe(385);
+    expect(monthlyTotal(0)).toBe(49);
+  });
+
+  it("labels tiers and their discount against the base price", () => {
+    expect(PRICE_TIERS.map((_, i) => tierLabel(i))).toEqual(["1–2 usuarios", "3–5 usuarios", "6–10 usuarios", "Más de 10 usuarios"]);
+    expect(PRICE_TIERS.map((_, i) => tierDiscount(i))).toEqual([0, 16, 20, 29]);
+    expect(MIN_SEAT_PRICE).toBe(35);
+  });
+
+  it("has contiguous, increasing tiers ending in an open one with decreasing prices", () => {
+    const bounds = PRICE_TIERS.map((t) => t.upTo);
+    expect(bounds.at(-1)).toBeNull();
+    for (let i = 1; i < PRICE_TIERS.length - 1; i++) expect(bounds[i]!).toBeGreaterThan(bounds[i - 1]!);
+    for (let i = 1; i < PRICE_TIERS.length; i++) expect(PRICE_TIERS[i].price).toBeLessThan(PRICE_TIERS[i - 1].price);
+    expect(PRICE_TIERS[0].price).toBe(PLAN.price);
   });
 });

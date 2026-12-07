@@ -38,6 +38,7 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   oauthTokens   OAuthToken[]
+  driveConnections GoogleDriveConnection[]
 }
 
 model Account {
@@ -121,6 +122,9 @@ model Tenant {
   companyCategories CompanyCategory[]
   leadDocuments     LeadDocument[]
   oauthTokens       OAuthToken[]
+  driveConnections  GoogleDriveConnection[]
+  driveFiles        DriveFile[]
+  driveFolders      DriveFolder[]
 
   // Billing & Subscriptions
   stripeCustomerId       String?   @unique
@@ -307,6 +311,8 @@ model Company {
   people   Person[]
   leads    Lead[]
   documents   LeadDocument[]
+  driveFiles  DriveFile[]
+  driveFolder DriveFolder?
   emails   EmailActivity[]
   invoices Invoice[]
 
@@ -371,6 +377,8 @@ model Lead {
   owner   User?           @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   emails  EmailActivity[]
   documents LeadDocument[]
+  driveFiles  DriveFile[]
+  driveFolder DriveFolder?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -940,4 +948,69 @@ model ContactMessage {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// ------------------------------ Google Drive module ------------------------------
+// Each member connects their own Google account (scope drive.file: only files they pick with the
+// Google Picker or that NotiCRM creates). The refresh token is stored encrypted (AES-256-GCM).
+
+model GoogleDriveConnection {
+  id              String    @id @default(cuid())
+  tenantId        String
+  userId          String
+  googleEmail     String?
+  refreshTokenEnc String    @db.Text
+  accessToken     String?   @db.Text
+  accessExpiresAt DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, userId])
+}
+
+// A Drive file linked to a company or an opportunity (shown with its documents). Exactly one of
+// leadId / companyId is set.
+model DriveFile {
+  id          String  @id @default(cuid())
+  tenantId    String
+  leadId      String?
+  companyId   String?
+  driveFileId String
+  name        String
+  mimeType    String
+  url         String
+  iconUrl     String?
+  size        Int?
+  addedById   String?
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, leadId])
+  @@index([tenantId, companyId])
+}
+
+// The Drive folder created for a company or an opportunity (files uploaded to Drive go there).
+model DriveFolder {
+  id          String  @id @default(cuid())
+  tenantId    String
+  leadId      String? @unique
+  companyId   String? @unique
+  driveId     String
+  url         String
+  name        String
+  createdById String?
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
 }

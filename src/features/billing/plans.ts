@@ -1,5 +1,6 @@
 /**
- * NotiCRM has a single plan: everything included, billed per seat (workspace member).
+ * NotiCRM has a single plan: everything included, billed per seat (workspace member), with
+ * volume discounts by team size (PRICE_TIERS).
  * Pure module: safe to import from server and client components.
  */
 
@@ -28,6 +29,47 @@ export const PLAN = {
   ],
 } as const;
 
+/**
+ * Volume pricing: every seat costs the price of the tier the whole workspace falls in
+ * (Stripe "volume" tiers). `upTo: null` is the open-ended last tier.
+ */
+export const PRICE_TIERS = [
+  { upTo: 2, price: 49 },
+  { upTo: 5, price: 41 },
+  { upTo: 10, price: 39 },
+  { upTo: null, price: 35 },
+] as const;
+
+/** Stripe lookup key of the volume-tiered seat price (created on demand by the checkout). */
+export const PRICE_LOOKUP_KEY = "noticrm_seat_volume_v1";
+
+export type PriceTier = (typeof PRICE_TIERS)[number];
+
+/** Tier a workspace with `seats` members falls in. */
+export function tierFor(seats: number): PriceTier {
+  const n = Math.max(1, Math.floor(seats));
+  return PRICE_TIERS.find((t) => t.upTo === null || n <= t.upTo) ?? PRICE_TIERS[PRICE_TIERS.length - 1];
+}
+
+/** Monthly price per seat (EUR, before VAT) for a workspace with `seats` members. */
+export const seatPrice = (seats: number) => tierFor(seats).price;
+
+/** Monthly total (EUR, before VAT). */
+export const monthlyTotal = (seats: number) => Math.max(1, Math.floor(seats)) * seatPrice(seats);
+
+/** "1–2 usuarios", "3–5 usuarios", "Más de 10 usuarios". */
+export function tierLabel(index: number): string {
+  const t = PRICE_TIERS[index];
+  const from = index === 0 ? 1 : (PRICE_TIERS[index - 1].upTo ?? 0) + 1;
+  return t.upTo === null ? `Más de ${from - 1} usuarios` : `${from}–${t.upTo} usuarios`;
+}
+
+/** Discount of a tier against the base price, as a whole percentage (0 for the first tier). */
+export const tierDiscount = (index: number) => Math.round((1 - PRICE_TIERS[index].price / PLAN.price) * 100);
+
+/** Lowest per-seat price ("desde 35 €"). */
+export const MIN_SEAT_PRICE = PRICE_TIERS[PRICE_TIERS.length - 1].price;
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Stripe statuses that keep the workspace fully writable. */
@@ -55,6 +97,8 @@ export type BillingState = {
   renewsAt: Date | null;
   readOnly: boolean;
   seats: number;
+  /** Per-seat price of the workspace's tier. */
+  seatPrice: number;
   monthlyTotal: number;
 };
 
@@ -90,7 +134,8 @@ export function billingState(tenant: BillingTenant, opts: { seats?: number; now?
     renewsAt: subscribed ? renewsAt : null,
     readOnly: status === "expired",
     seats,
-    monthlyTotal: seats * PLAN.price,
+    seatPrice: seatPrice(seats),
+    monthlyTotal: monthlyTotal(seats),
   };
 }
 

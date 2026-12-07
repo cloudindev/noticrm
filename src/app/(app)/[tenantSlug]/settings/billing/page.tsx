@@ -7,7 +7,7 @@ import { isStripeConfigured } from "@/lib/stripe";
 import { SettingsPage } from "@/features/settings/components/settings-page";
 import { PortalButton, UpgradeButton } from "@/features/billing/components/upgrade-button";
 import { FeatureList, StatusBadge, StripeNotConfiguredNote } from "@/features/billing/components/subscription-ui";
-import { billingState, formatEuros, PLAN } from "@/features/billing/plans";
+import { billingState, formatEuros, PLAN, PRICE_TIERS, tierDiscount, tierFor, tierLabel } from "@/features/billing/plans";
 
 export const metadata = { title: "Suscripción | Ajustes | NotiCRM" };
 
@@ -53,7 +53,7 @@ export default async function BillingSettingsPage({
     <SettingsPage
       icon={<CreditCard size={16} />}
       title="Suscripción"
-      description={`Un único plan con todo incluido: ${PLAN.price} € por usuario y mes + IVA.`}
+      description={`Un único plan con todo incluido, por usuario y mes + IVA: cuanto más grande es el equipo, menos pagas por cada usuario.`}
     >
       <div className="space-y-3 mb-6 empty:hidden">
         {success && (
@@ -106,7 +106,7 @@ export default async function BillingSettingsPage({
           <div className="p-4 sm:px-5 border-l border-border/60">
             <dt className="text-xs text-muted-foreground">Precio por usuario</dt>
             <dd className="mt-0.5 font-semibold tabular-nums">
-              {formatEuros(PLAN.price)} <span className="font-normal text-muted-foreground">/mes</span>
+              {formatEuros(state.seatPrice)} <span className="font-normal text-muted-foreground">/mes</span>
             </dd>
           </div>
           <div className="p-4 sm:px-5 border-l border-border/60">
@@ -119,12 +119,36 @@ export default async function BillingSettingsPage({
       </section>
 
       <p className="mt-3 text-xs text-muted-foreground">
-        {state.seats} {state.seats === 1 ? "usuario" : "usuarios"} × {formatEuros(PLAN.price)} = {formatEuros(state.monthlyTotal)} al mes, IVA no incluido.
+        {state.seats} {state.seats === 1 ? "usuario" : "usuarios"} × {formatEuros(state.seatPrice)} = {formatEuros(state.monthlyTotal)} al mes, IVA no incluido.
         Al añadir o quitar miembros, la suscripción se ajusta automáticamente y Stripe prorratea la diferencia.
         {state.status === "trialing" && " Si activas la suscripción ahora, no se cobra nada hasta que termine la prueba."}
       </p>
 
       <section className="mt-8 rounded-xl border border-border/60 p-5">
+        <h2 className="text-sm font-semibold">Precio según el tamaño del equipo</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">
+          Todos los usuarios pagan el precio del tramo en el que está tu espacio de trabajo.
+        </p>
+        <ul className="mt-4 divide-y divide-border/60 rounded-lg border border-border/60 text-[13px]">
+          {PRICE_TIERS.map((t, i) => {
+            const current = tierFor(state.seats) === t;
+            return (
+              <li key={i} className={`flex items-center justify-between gap-3 px-4 py-2.5 ${current ? "bg-[#2f6bff]/[0.06]" : ""}`}>
+                <span className={current ? "font-medium text-foreground" : "text-muted-foreground"}>
+                  {tierLabel(i)}
+                  {current && <span className="ml-2 rounded-full bg-[#2f6bff]/10 px-2 py-0.5 text-[11px] font-medium text-[#1f5af0] dark:text-[#8eb0ff]">Tu tramo</span>}
+                </span>
+                <span className="tabular-nums">
+                  <span className="font-semibold">{formatEuros(t.price)}</span> <span className="text-muted-foreground">por usuario</span>
+                  {tierDiscount(i) > 0 && <span className="ml-2 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">−{tierDiscount(i)}%</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="mt-4 rounded-xl border border-border/60 p-5">
         <h2 className="text-sm font-semibold">Todo incluido</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">Sin límites de registros ni de miembros. Sin planes ni extras.</p>
         <FeatureList className="mt-4" />

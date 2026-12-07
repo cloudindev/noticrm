@@ -1,4 +1,4 @@
-import { PLAN } from "@/features/billing/plans";
+import { MIN_SEAT_PRICE, PLAN } from "@/features/billing/plans";
 import type { HelpArticle } from "../types";
 
 const category = "equipo-y-ajustes";
@@ -12,7 +12,7 @@ export const EQUIPO_Y_AJUSTES: HelpArticle[] = [
     keywords: ["invitar", "usuarios", "miembros", "equipo", "compañeros", "añadir usuario"],
     audience: "Administradores",
     popular: true,
-    intro: `Cada miembro del espacio de trabajo es un usuario del plan (${PLAN.price} € al mes + IVA). Durante la prueba gratuita puedes invitar a quien quieras.`,
+    intro: `Cada miembro del espacio de trabajo es un usuario del plan (de ${PLAN.price} € a ${MIN_SEAT_PRICE} € al mes + IVA, según el tamaño del equipo). Durante la prueba gratuita puedes invitar a quien quieras.`,
     steps: [
       { title: "Abre Miembros", path: ["Ajustes", "Miembros"], body: "Pulsa «Invitar miembro»." },
       { title: "Escribe su email", body: "Indica el «Correo electrónico» de la persona." },
