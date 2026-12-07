@@ -91,21 +91,6 @@ const MODULES: Mod[] = [
     features: ["Resumen del día y brief de oportunidades", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
   },
   {
-    id: "cf7",
-    title: "Formularios CF7 WordPress",
-    description:
-      "Conecta los formularios de Contact Form 7 de tu web WordPress: cada envío crea el contacto, la empresa y una oportunidad con origen «Web» en NotiCRM.",
-    category: "Prospectos",
-    icon: (
-      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
-        <WordPressLogo className="size-7" />
-      </span>
-    ),
-    brandLogo: true,
-    available: true,
-    features: ["Plugin gratuito CF7 to Webhook", "Sin contactos duplicados", "Responsable asignado automáticamente"],
-  },
-  {
     id: "claude",
     title: "Claude",
     description:
@@ -126,6 +111,21 @@ const MODULES: Mod[] = [
     brandLogo: true,
     available: true,
     features: ["Gemini CLI y clientes MCP", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
+  },
+  {
+    id: "cf7",
+    title: "Formularios CF7 WordPress",
+    description:
+      "Conecta los formularios de Contact Form 7 de tu web WordPress: cada envío crea el contacto, la empresa y una oportunidad con origen «Web» en NotiCRM.",
+    category: "Prospectos",
+    icon: (
+      <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
+        <WordPressLogo className="size-7" />
+      </span>
+    ),
+    brandLogo: true,
+    available: true,
+    features: ["Plugin gratuito CF7 to Webhook", "Sin contactos duplicados", "Responsable asignado automáticamente"],
   },
   {
     id: "google",
