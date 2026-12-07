@@ -164,7 +164,7 @@ const MODULES: Module[] = [
   {
     title: "Facturación",
     category: "Productividad",
-    text: "Facturas, rectificativas y presupuestos para España, con registro encadenado.",
+    text: "Facturas, rectificativas y presupuestos con IVA, IRPF y registro encadenado.",
     logo: (
       <span className="flex size-10 items-center justify-center rounded-[11px] bg-[#2f6bff] text-white">
         <Receipt className="size-5" />
@@ -535,7 +535,7 @@ function Billing() {
             eyebrow="Módulo de Facturación"
             icon={<Receipt aria-hidden />}
             title="Presupuesta y factura sin salir del CRM."
-            description="Facturas y presupuestos para España vinculados a la empresa y a la oportunidad, con los impuestos bien calculados y un PDF cuidado."
+            description="Facturas y presupuestos vinculados a la empresa y a la oportunidad, con los impuestos bien calculados y un PDF cuidado."
           />
           <ul className="mt-8 grid gap-3 sm:grid-cols-2 sm:gap-x-6">
             {BILLING_POINTS.map((p) => (
