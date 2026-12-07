@@ -37,3 +37,28 @@ export const PROVIDERS: { id: AiProvider; label: string; defaultModel: string; k
 
 export const isProvider = (p: unknown): p is AiProvider => PROVIDERS.some((x) => x.id === p);
 export const defaultModelFor = (p: AiProvider) => PROVIDERS.find((x) => x.id === p)!.defaultModel;
+
+/** A tool the model may call (JSON Schema parameters), and the request for a tool-using turn. */
+export type AgentToolDef = { name: string; description: string; parameters: Record<string, unknown> };
+export type AgentRequest = CompletionRequest & {
+  tools: AgentToolDef[];
+  /** Runs a tool and returns its JSON result as text. */
+  execute: (name: string, input: Record<string, unknown>) => Promise<string>;
+};
+
+/** Model ↔ tool round trips per user message (each may run several tools). */
+export const MAX_AGENT_STEPS = 10;
+
+/** Arguments arrive as JSON text from some providers: parse defensively. */
+export function parseToolArgs(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw === "string") {
+    try {
+      const v = JSON.parse(raw);
+      return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}

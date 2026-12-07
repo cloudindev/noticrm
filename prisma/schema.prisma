@@ -304,6 +304,7 @@ model Company {
   owner    User?           @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   people   Person[]
   leads    Lead[]
+  documents   LeadDocument[]
   emails   EmailActivity[]
   invoices Invoice[]
 
@@ -484,6 +485,9 @@ model AiMessage {
   chatId  String
   role    String // user, assistant
   content String @db.Text
+  // Assistant turns: what the tools actually changed ({ changes: [{label, href}] }) and deletions
+  // awaiting the user's confirmation ({ pending: [{type, id, label}], resolved?: [...] }).
+  meta    Json?
 
   chat AiChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
 
@@ -814,21 +818,25 @@ model CompanyCategory {
   @@index([parentId])
 }
 
-// Files attached to an opportunity ("Documentos" tab; also listed on its company). The bytes live in
+// Files attached to an opportunity or directly to a company ("Documentos" tabs; a company also lists
+// its opportunities' documents). Exactly one of leadId / companyId is set. The bytes live in
 // StoredFile (S3 or Postgres); deleting the StoredFile deletes the document.
 model LeadDocument {
   id           String  @id @default(cuid())
   tenantId     String
-  leadId       String
+  leadId       String?
+  companyId    String?
   fileId       String  @unique
   name         String // original file name, as shown
   uploadedById String?
 
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lead   Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  file   StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  lead    Lead?      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  company Company?   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  file    StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 
   @@index([tenantId, leadId])
+  @@index([tenantId, companyId])
 }

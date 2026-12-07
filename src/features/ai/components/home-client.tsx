@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowUp, Loader2, MessageSquare, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUp, CheckCircle2, Loader2, MessageSquare, Plus, Sparkles, Trash2, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { compactMoney, entityPath } from "@/lib/crm-client";
@@ -12,10 +13,10 @@ import { RecordTimeline } from "@/features/records/components/record-timeline";
 import { DueLabel } from "@/features/tasks/components/due-label";
 import { updateTaskStatus } from "@/features/tasks/actions";
 import { PROVIDERS } from "../providers/types";
-import { deleteChat, getChat, sendChatMessage } from "../actions";
+import { confirmAiActions, deleteChat, getChat, sendChatMessage, type AiMessageMeta } from "../actions";
 import { Markdown } from "./markdown";
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Msg = { id?: string; role: "user" | "assistant"; content: string; meta?: AiMessageMeta };
 
 interface Props {
   /** Optional block under the greeting (e.g. the onboarding checklist). */
@@ -49,6 +50,7 @@ function greeting() {
 }
 
 export function HomeClient(p: Props) {
+  const router = useRouter();
   const [chats, setChats] = useState(p.chats);
   const [chatId, setChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -84,7 +86,24 @@ export function HomeClient(p: Props) {
       setChatId(res.chatId);
       setChats((c) => [{ id: res.chatId, title: q.slice(0, 80) }, ...c.filter((x) => x.id !== res.chatId)]);
     }
-    setMessages((m) => [...m, { role: "assistant", content: res.answer }]);
+    setMessages((m) => [...m, { id: res.messageId, role: "assistant", content: res.answer, meta: res.meta }]);
+    // The assistant changed data: refresh the tasks, KPIs and activity around the chat.
+    if (res.meta.changes?.length) router.refresh();
+  };
+
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const resolvePending = async (messageId: string, confirm: boolean) => {
+    setConfirming(messageId);
+    const res = await confirmAiActions(p.tenantSlug, messageId, confirm);
+    setConfirming(null);
+    if ("error" in res) return toast.error(res.error);
+    setMessages((ms) => ms.map((x) => (x.id === messageId ? { ...x, meta: res.meta } : x)));
+    if (confirm) {
+      const failed = Array.isArray(res.meta.resolved) ? res.meta.resolved.filter((r) => !r.ok).length : 0;
+      if (failed) toast.error(`${failed} no se ${failed === 1 ? "pudo" : "pudieron"} eliminar`);
+      else toast.success("Eliminado");
+      router.refresh();
+    }
   };
 
   const openChat = async (id: string) => {
@@ -222,6 +241,13 @@ export function HomeClient(p: Props) {
                       )}
                     >
                       {m.role === "assistant" ? <Markdown text={m.content} /> : <span className="whitespace-pre-wrap">{m.content}</span>}
+                      {m.role === "assistant" && m.meta && (
+                        <AssistantEffects
+                          meta={m.meta}
+                          busy={confirming === m.id}
+                          onResolve={m.id ? (confirm) => resolvePending(m.id!, confirm) : undefined}
+                        />
+                      )}
                     </div>
                   </div>
                 ))}
@@ -357,5 +383,69 @@ function Kpi({ label, value, hint, href, accent }: { label: string; value: strin
     </Link>
   ) : (
     <div className="rounded-xl border border-border/60 p-4">{body}</div>
+  );
+}
+
+/** What the assistant really did (from the tools, not its own words) and deletions awaiting one confirmation. */
+function AssistantEffects({ meta, busy, onResolve }: { meta: AiMessageMeta; busy: boolean; onResolve?: (confirm: boolean) => void }) {
+  if (!meta.changes?.length && !meta.pending?.length) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      {meta.changes?.length ? (
+        <ul className="space-y-1 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-[13px]">
+          {meta.changes.map((c, i) => (
+            <li key={i} className="flex items-start gap-1.5">
+              <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              {c.href ? (
+                <Link href={c.href} className="hover:underline">
+                  {c.label}
+                </Link>
+              ) : (
+                <span>{c.label}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {meta.pending?.length ? (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2.5 text-[13px]">
+          <div className="font-medium mb-1">{meta.pending.length === 1 ? "Eliminar:" : `Eliminar ${meta.pending.length} elementos:`}</div>
+          <ul className="mb-2 list-disc pl-5 text-muted-foreground">
+            {meta.pending.map((x) => (
+              <li key={x.id}>{x.label}</li>
+            ))}
+          </ul>
+          {!meta.resolved ? (
+            onResolve && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onResolve(true)}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md bg-red-600 px-2.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {busy ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Confirmar eliminación
+                </button>
+                <button type="button" disabled={busy} onClick={() => onResolve(false)} className="h-7 rounded-md border border-border px-2.5 text-xs hover:bg-muted">
+                  Cancelar
+                </button>
+              </div>
+            )
+          ) : meta.resolved === "cancelled" ? (
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <XCircle size={13} /> Cancelado
+            </div>
+          ) : (
+            <ul className="space-y-0.5 text-xs">
+              {meta.resolved.map((r, i) => (
+                <li key={i} className={r.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}>
+                  {r.ok ? `✓ Eliminado: ${r.label}` : `✗ ${r.label}: ${r.error}`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
