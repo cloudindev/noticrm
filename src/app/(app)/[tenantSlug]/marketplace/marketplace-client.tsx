@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { setBillingModule } from "@/features/invoicing/actions";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
+import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
 
 const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Prospectos"];
 
@@ -80,6 +81,18 @@ const MODULES: Mod[] = [
     features: ["Plugin gratuito CF7 to Webhook", "Sin contactos duplicados", "Responsable asignado automáticamente"],
   },
   {
+    id: "chatgpt",
+    title: "ChatGPT",
+    description:
+      "Gestiona tus ventas desde ChatGPT: consulta y actualiza empresas, contactos, oportunidades, tareas, emails y facturación, con tarjetas de NotiCRM dentro del chat.",
+    category: "Integraciones",
+    icon: <ChatGptLogo className="size-[46px] rounded-[13px]" />,
+    brandLogo: true,
+    available: true,
+    badge: "Nuevo",
+    features: ["Resumen del día y brief de oportunidades", "Crea y actualiza registros hablando", "Con tus mismos permisos"],
+  },
+  {
     id: "google",
     title: "Google Workspace",
     description: "Sincroniza tus correos electrónicos, calendario y contactos de Workspace automáticamente.",
@@ -103,9 +116,11 @@ const MODULES: Mod[] = [
   {
     id: "docs",
     title: "Gestor Documental",
-    description: "Almacenamiento en la nube con estructura de carpetas vinculada a tus prospectos y empresas.",
+    description: "Sube planos, contratos y presupuestos a cada empresa y oportunidad, y encuéntralos en su ficha. Incluido en todos los espacios de trabajo.",
     category: "Productividad",
     icon: <FileText size={24} className="text-gray-500" />,
+    available: true,
+    features: ["Pestaña Documentos en empresas y oportunidades", "Vista previa de PDF e imágenes", "Archivos privados del espacio de trabajo"],
   },
   {
     id: "meta-leads",
@@ -129,6 +144,7 @@ export function MarketplaceClient({
   isAdmin,
   esign,
   cf7Installed,
+  chatgptInstalled = false,
 }: {
   tenantSlug: string;
   billingInstalled: boolean;
@@ -136,13 +152,14 @@ export function MarketplaceClient({
   /** DocuFirma: configured on the server (partner key) and enabled for this workspace. */
   esign: { configured: boolean; enabled: boolean };
   cf7Installed: boolean;
+  chatgptInstalled?: boolean;
 }) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeCategory, setActiveCategory] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
 
-  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled) || (m.id === "cf7" && cf7Installed);
+  const installed = (m: Mod) => (m.id === "billing" && billingInstalled) || (m.id === "esign" && esign.enabled) || (m.id === "cf7" && cf7Installed) || (m.id === "chatgpt" && chatgptInstalled) || m.id === "docs";
   const esignSettings = `/${tenantSlug}/settings/modules/docufirma`;
 
   const toggle = async (m: Mod) => {
@@ -277,6 +294,23 @@ export function MarketplaceClient({
                     ) : (
                       <span className="text-xs text-muted-foreground">{isInstalled ? "Activo en este espacio" : "Solo administradores pueden instalarlo"}</span>
                     )
+                  ) : mod.id === "docs" ? (
+                    <Link
+                      href={`/${tenantSlug}/companies`}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-border/60 px-2.5 text-[0.8rem] font-medium hover:bg-muted"
+                    >
+                      Abrir <ArrowRight size={13} />
+                    </Link>
+                  ) : mod.id === "chatgpt" ? (
+                    <Link
+                      href={`/${tenantSlug}/settings/modules/chatgpt`}
+                      className={cn(
+                        "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[0.8rem] font-medium",
+                        isInstalled ? "border border-border/60 hover:bg-muted" : "bg-[#2f6bff] text-white hover:bg-[#1a55e8]"
+                      )}
+                    >
+                      {isInstalled ? "Conectar / gestionar" : isAdmin ? "Ver e instalar" : "Ver detalles"} <ArrowRight size={13} />
+                    </Link>
                   ) : mod.id === "esign" ? (
                     !esign.configured ? (
                       <Button variant="outline" size="sm" disabled>

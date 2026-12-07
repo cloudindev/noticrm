@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes } from "lucide-react";
+import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes, MessageCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -47,18 +47,19 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
         { href: `${base}/billing`, label: "Suscripción", icon: CreditCard, keywords: "suscripción plan planes precio prueba pago tarjeta stripe usuarios asientos facturas cancelar activar upgrade" },
       ],
     },
-    ...(isAdmin
-      ? [
-          {
-            title: "Módulos",
-            links: [
+    {
+      title: "Módulos",
+      links: [
+        ...(isAdmin
+          ? [
               { href: `${base}/modules`, label: "Módulos instalados", icon: Blocks, keywords: "módulos marketplace instalar facturación firma" },
               { href: `${base}/modules/docufirma`, label: "Firma electrónica", icon: PenLine, keywords: "firma electrónica docufirma firmar presupuestos sms plan pro packs" },
               { href: `${base}/modules/cf7`, label: "Formularios CF7", icon: Webhook, keywords: "formularios web wordpress contact form 7 cf7 webhook leads prospectos origen web" },
-            ],
-          },
-        ]
-      : []),
+            ]
+          : []),
+        { href: `${base}/modules/chatgpt`, label: "ChatGPT", icon: MessageCircle, keywords: "chatgpt openai conectar app mcp integración asistente" },
+      ],
+    },
   ];
 
   const q = fold(searchQuery.trim());

@@ -61,6 +61,11 @@ export const RATE_LIMITS = {
   // Public web form endpoint (/api/inbound/cf7/{token}), keyed by endpoint id.
   webFormEndpoint: { name: "webform:endpoint", limit: 30, windowMs: MIN },
   webFormEndpointDaily: { name: "webform:endpoint-day", limit: 1000, windowMs: DAY },
+  // ChatGPT app: OAuth endpoints (by IP) and MCP tool calls (by user).
+  oauthRegisterIp: { name: "oauth-register:ip", limit: 20, windowMs: HOUR },
+  oauthTokenIp: { name: "oauth-token:ip", limit: 60, windowMs: 15 * MIN },
+  mcpUser: { name: "mcp:user", limit: 60, windowMs: MIN },
+  mcpUserDaily: { name: "mcp:user-day", limit: 3000, windowMs: DAY },
 } as const satisfies Record<string, RateLimitRule>;
 
 /* --------------------------------------------------------------------------

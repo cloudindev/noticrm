@@ -5,10 +5,11 @@ import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
 import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
 import { isCf7Installed } from "@/features/webforms/server";
 import { MarketplaceClient } from "./marketplace-client";
+import { isChatGptInstalled } from "@/features/chatgpt/oauth";
 
 export default async function MarketplacePage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
   const ctx = await requirePageContext(tenantSlug);
   const esign = { configured: isDocuFirmaConfigured(), enabled: isDocuFirmaActive(await getDocuFirmaRow(ctx.tenant.id)) };
-  return <MarketplaceClient tenantSlug={tenantSlug} billingInstalled={isBillingInstalled(ctx.tenant)} isAdmin={isAdmin(ctx.membership)} esign={esign} cf7Installed={isCf7Installed(ctx.tenant)} />;
+  return <MarketplaceClient tenantSlug={tenantSlug} billingInstalled={isBillingInstalled(ctx.tenant)} isAdmin={isAdmin(ctx.membership)} esign={esign} cf7Installed={isCf7Installed(ctx.tenant)} chatgptInstalled={isChatGptInstalled(ctx.tenant)} />;
 }

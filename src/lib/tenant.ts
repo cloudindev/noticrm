@@ -2,6 +2,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import type { Membership, Tenant } from "@prisma/client";
 import { auth } from "@/lib/auth";
+import { actingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { billingState, TRIAL_EXPIRED_MESSAGE } from "@/features/billing/plans";
 
@@ -20,12 +21,14 @@ export class AccessError extends Error {}
 
 /** Loads the signed-in user's membership in a workspace. Cached per request. */
 const loadContext = cache(async (tenantSlug: string): Promise<TenantContext | null> => {
-  const session = await auth();
-  const userId = session?.user?.id;
+  // A connected app (ChatGPT) acts as its user, and only in the workspace its token was granted for.
+  const app = actingUser();
+  const session = app ? null : await auth();
+  const userId = app?.userId ?? session?.user?.id;
   if (!userId) return null;
 
   const membership = await prisma.membership.findFirst({
-    where: { userId, tenant: { slug: tenantSlug } },
+    where: { userId, tenant: { slug: tenantSlug, ...(app ? { id: app.tenantId } : {}) } },
     include: { tenant: true },
   });
   if (!membership) return null;
@@ -33,8 +36,8 @@ const loadContext = cache(async (tenantSlug: string): Promise<TenantContext | nu
   const { tenant, ...rest } = membership;
   return {
     userId,
-    userName: session.user?.name ?? null,
-    userEmail: session.user?.email ?? null,
+    userName: app ? app.name : (session?.user?.name ?? null),
+    userEmail: app ? app.email : (session?.user?.email ?? null),
     tenant,
     membership: rest as Membership,
   };

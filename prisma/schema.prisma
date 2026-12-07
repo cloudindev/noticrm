@@ -37,6 +37,7 @@ model User {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  oauthTokens   OAuthToken[]
 }
 
 model Account {
@@ -119,6 +120,7 @@ model Tenant {
   // Company types (Cliente, Proveedor…) and their subtypes, configured per workspace
   companyCategories CompanyCategory[]
   leadDocuments     LeadDocument[]
+  oauthTokens       OAuthToken[]
 
   // Billing & Subscriptions
   stripeCustomerId       String?   @unique
@@ -839,4 +841,64 @@ model LeadDocument {
 
   @@index([tenantId, leadId])
   @@index([tenantId, companyId])
+}
+
+// ------------------------------ ChatGPT app (OAuth 2.1 + MCP) ------------------------------
+// NotiCRM is the OAuth authorization server for its MCP endpoint (/api/mcp). Clients register
+// dynamically (RFC 7591, as ChatGPT does), users approve access to one workspace, and tokens are
+// stored only as SHA-256 hashes.
+
+model OAuthClient {
+  id           String   @id @default(cuid())
+  clientId     String   @unique
+  name         String
+  redirectUris String[]
+
+  codes  OAuthCode[]
+  tokens OAuthToken[]
+
+  createdAt DateTime @default(now())
+}
+
+model OAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  clientId      String
+  userId        String
+  tenantId      String
+  redirectUri   String
+  codeChallenge String
+  scope         String
+  resource      String?
+  expiresAt     DateTime
+  usedAt        DateTime?
+
+  client OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model OAuthToken {
+  id               String    @id @default(cuid())
+  accessHash       String    @unique
+  refreshHash      String?   @unique
+  clientId         String
+  userId           String
+  tenantId         String
+  scope            String
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime?
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+
+  client OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([userId])
 }

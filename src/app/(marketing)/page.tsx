@@ -18,6 +18,7 @@ import {
   ListChecks,
   Mail,
   Megaphone,
+  MessageCircle,
   MessageSquare,
   Receipt,
   ShieldCheck,
@@ -169,12 +170,13 @@ const MODULES: Module[] = [
     icon: FileSignature,
     available: true,
   },
-  { title: "Gestor documental", category: "Productividad", text: "Carpetas de documentos vinculadas a empresas y oportunidades.", icon: FileText },
+  { title: "Gestor documental", category: "Productividad", text: "Planos, contratos y presupuestos en la ficha de cada empresa y oportunidad.", icon: FileText, available: true },
+  { title: "ChatGPT", category: "Integraciones", text: "Consulta y actualiza tu CRM desde ChatGPT, con tus mismos permisos.", icon: MessageCircle, available: true },
   { title: "Google Workspace", category: "Integraciones", text: "Correo, calendario y contactos de Workspace.", icon: Zap },
   { title: "Microsoft 365", category: "Integraciones", text: "Outlook, Teams y documentos en SharePoint.", icon: Mail },
   { title: "Slack", category: "Integraciones", text: "Avisos de oportunidades y tareas en tus canales.", icon: Blocks },
   { title: "Leads Meta", category: "Captación", text: "Prospectos de Facebook e Instagram directos al CRM.", icon: Megaphone },
-  { title: "Formularios web", category: "Captación", text: "Formularios de contacto para insertar en tu web.", icon: ClipboardList },
+  { title: "Formularios web", category: "Captación", text: "Los formularios de tu web (Contact Form 7) crean oportunidades en el CRM.", icon: ClipboardList, available: true },
 ];
 
 const PRICING_FEATURES = [

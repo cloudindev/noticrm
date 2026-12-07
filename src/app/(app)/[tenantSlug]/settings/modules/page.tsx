@@ -8,6 +8,8 @@ import { isBillingInstalled } from "@/features/invoicing/server";
 import { getDocuFirmaRow, isDocuFirmaActive } from "@/features/docufirma/server";
 import { DF } from "@/features/docufirma/messages";
 import { isCf7Installed } from "@/features/webforms/server";
+import { isChatGptInstalled } from "@/features/chatgpt/oauth";
+import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
 
 export const metadata = { title: "Módulos | Ajustes | NotiCRM" };
 
@@ -49,6 +51,14 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
       status: isCf7Installed(ctx.tenant) ? "Instalado" : "No instalado",
       on: isCf7Installed(ctx.tenant),
       href: `/${tenantSlug}/settings/modules/cf7`,
+    },
+    {
+      icon: <ChatGptLogo className="size-[18px] rounded" />,
+      title: "ChatGPT",
+      description: "Consulta y actualiza NotiCRM desde ChatGPT.",
+      status: isChatGptInstalled(ctx.tenant) ? "Instalado" : "No instalado",
+      on: isChatGptInstalled(ctx.tenant),
+      href: `/${tenantSlug}/settings/modules/chatgpt`,
     },
   ];
 
