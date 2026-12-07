@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { StoredFile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -87,6 +87,25 @@ export async function readFile(file: Pick<StoredFile, "id" | "backend" | "key">)
   const res = await s3Client(s).send(new GetObjectCommand({ Bucket: s.bucket, Key: file.key }));
   if (!res.Body) throw new Error("Empty S3 object");
   return Buffer.from(await res.Body.transformToByteArray());
+}
+
+/**
+ * Deletes stored files (rows, and their S3 objects best-effort: an object left behind is only
+ * wasted space, never reachable without its row). Rows referencing them cascade (e.g. LeadDocument).
+ */
+export async function deleteStoredFiles(tenantId: string, ids: string[]) {
+  if (!ids.length) return;
+  const files = await prisma.storedFile.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true, backend: true, key: true } });
+  const s = s3Settings();
+  for (const f of files.filter((x) => x.backend === "s3")) {
+    if (!s) break;
+    try {
+      await s3Client(s).send(new DeleteObjectCommand({ Bucket: s.bucket, Key: f.key }));
+    } catch (err) {
+      console.warn(`[storage] could not delete S3 object for ${f.id}: ${(err as Error)?.name ?? "error"}`);
+    }
+  }
+  await prisma.storedFile.deleteMany({ where: { tenantId, id: { in: files.map((f) => f.id) } } });
 }
 
 /** Which backend new files would go to right now (for diagnostics/UI). */

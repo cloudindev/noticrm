@@ -9,6 +9,7 @@ import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 import { getCompanyCategories } from "@/features/companies/categories-server";
 import { neighbours } from "@/features/records/nav";
+import { getLeadDocuments } from "@/features/leads/documents-server";
 
 export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string; companyId: string }> }) {
   const { tenantSlug, companyId } = await params;
@@ -24,7 +25,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
   });
   if (!company) notFound();
 
-  const [members, notes, tasks, activities, categories, order] = await Promise.all([
+  const [members, notes, tasks, activities, categories, order, documents] = await Promise.all([
     getMembers(ctx.tenant.id),
     getNotes(ctx.tenant.id, "COMPANY", company.id),
     getTasks(ctx.tenant.id, { relatedEntityType: "COMPANY", relatedEntityId: company.id }),
@@ -38,6 +39,8 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
     getCompanyCategories(ctx.tenant.id),
     // Same default order as the companies list, for the previous/next arrows.
     prisma.company.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
+    // Documents of the company's opportunities (those this member can see).
+    getLeadDocuments(ctx.tenant.id, { lead: { companyId: company.id, ...ownerScope(ctx) } }),
   ]);
   const nav = neighbours(order.map((c) => c.id), company.id);
 
@@ -65,6 +68,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
       categories={categories}
       categoryIds={companyCategories.map((c) => c.id)}
       nav={nav}
+      documents={documents}
       extraTabs={
         billing
           ? [

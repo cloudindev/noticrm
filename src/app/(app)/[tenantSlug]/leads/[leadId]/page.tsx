@@ -7,6 +7,8 @@ import { personName } from "@/lib/crm";
 import { LeadRecord } from "@/features/leads/components/lead-record";
 import { neighbours } from "@/features/records/nav";
 import { parsePendingContact } from "@/features/leads/pending-contact";
+import { getLeadDocuments } from "@/features/leads/documents-server";
+import { LeadDocuments } from "@/features/leads/components/lead-documents";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 import Link from "next/link";
@@ -26,14 +28,16 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
   });
   if (!lead) notFound();
 
-  const [members, notes, tasks, activities, order] = await Promise.all([
+  const [members, notes, tasks, activities, order, documents] = await Promise.all([
     getMembers(ctx.tenant.id),
     getNotes(ctx.tenant.id, "LEAD", lead.id),
     getTasks(ctx.tenant.id, { relatedEntityType: "LEAD", relatedEntityId: lead.id }),
     getActivities(ctx.tenant.id, { entityType: "LEAD", entityId: lead.id }),
     // Same default order as the opportunities list, for the previous/next arrows.
     prisma.lead.findMany({ where: { tenantId: ctx.tenant.id, ...ownerScope(ctx) }, orderBy: { createdAt: "desc" }, select: { id: true } }),
+    getLeadDocuments(ctx.tenant.id, { leadId }),
   ]);
+  const perms = permissionsFor(ctx.membership);
 
   const { company, person, emails, pendingContact, ...fields } = lead;
 
@@ -76,8 +80,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
       currentUserId={ctx.userId}
       permissions={permissionsFor(ctx.membership)}
       nav={neighbours(order.map((x) => x.id), lead.id)}
-      extraTabs={
-        billing
+      extraTabs={[
+        ...(billing
           ? [
               {
                 id: "billing",
@@ -93,8 +97,23 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
                 ),
               },
             ]
-          : undefined
-      }
+          : []),
+        {
+          id: "documents",
+          label: "Documentos",
+          count: documents.length,
+          content: (
+            <LeadDocuments
+              tenantSlug={tenantSlug}
+              leadId={lead.id}
+              documents={documents}
+              canUpload={perms.canEdit}
+              canDeleteAny={perms.canDelete}
+              currentUserId={ctx.userId}
+            />
+          ),
+        },
+      ]}
       headerActions={
         billing && canCreate ? (
           <Link

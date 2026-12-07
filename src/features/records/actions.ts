@@ -18,6 +18,7 @@ import { provinceFromZip, provincesFor } from "@/lib/geo";
 import { FIELDS_BY_ENTITY, type FieldDef } from "./fields";
 import { isStage, stageLabel, stageProbability } from "@/features/leads/constants";
 import { savePendingContact } from "@/features/leads/pending-contact-server";
+import { deleteStoredFiles } from "@/lib/storage";
 
 const SECTION: Record<EntityType, Section> = { COMPANY: "companies", PERSON: "people", LEAD: "leads" };
 
@@ -206,6 +207,9 @@ export async function deleteRecord(tenantSlug: string, entityType: string, id: s
     const ctx = await requireActionContext(tenantSlug, { section: SECTION[entityType], operation: "delete" });
     const record = await findRecord(ctx, entityType, id);
     if (!record) return { error: "Registro no encontrado" };
+    // An opportunity's documents go with it (their rows cascade; the stored bytes are removed below).
+    const documentFiles =
+      entityType === "LEAD" ? (await prisma.leadDocument.findMany({ where: { tenantId: ctx.tenant.id, leadId: id }, select: { fileId: true } })).map((d) => d.fileId) : [];
 
     await prisma.$transaction([
       entityType === "COMPANY"
@@ -220,6 +224,7 @@ export async function deleteRecord(tenantSlug: string, entityType: string, id: s
         data: { relatedEntityType: null, relatedEntityId: null },
       }),
     ]);
+    await deleteStoredFiles(ctx.tenant.id, documentFiles);
 
     revalidateTenant(tenantSlug);
     return { success: true };

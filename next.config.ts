@@ -60,6 +60,13 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    serverActions: {
+      // Opportunity documents are uploaded through a Server Action (max 4 MB per file, checked
+      // there; Vercel itself caps request bodies at 4.5 MB). The default limit is 1 MB.
+      bodySizeLimit: "5mb",
+    },
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readFile } from "@/lib/storage";
 
-// Serves files stored by NotiCRM (signed PDFs, evidence reports) after checking that the
+// Serves files stored by NotiCRM (signed PDFs, evidence reports, opportunity documents) after checking that the
 // signed-in user belongs to the file's workspace. Files are never publicly addressable.
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const { id } = await ctx.params;
   const file = await prisma.storedFile.findUnique({
     where: { id },
-    select: { id: true, tenantId: true, backend: true, key: true, filename: true, contentType: true, size: true },
+    select: { id: true, tenantId: true, backend: true, key: true, filename: true, contentType: true, size: true, leadDocument: { select: { name: true } } },
   });
   // Same 404 for "missing" and "not yours": never reveal other workspaces' file ids.
   if (!file) return deny(404, "Archivo no encontrado");
@@ -45,7 +45,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     headers: {
       "Content-Type": type,
       "Content-Length": String(body.length),
-      "Content-Disposition": disposition(inline ? "inline" : "attachment", file.filename),
+      // Opportunity documents download with the name they were uploaded with.
+      "Content-Disposition": disposition(inline ? "inline" : "attachment", file.leadDocument?.name ?? file.filename),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

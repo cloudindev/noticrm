@@ -118,6 +118,7 @@ model Tenant {
 
   // Company types (Cliente, Proveedor…) and their subtypes, configured per workspace
   companyCategories CompanyCategory[]
+  leadDocuments     LeadDocument[]
 
   // Billing & Subscriptions
   stripeCustomerId       String?   @unique
@@ -366,6 +367,7 @@ model Lead {
   person  Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
   owner   User?           @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   emails  EmailActivity[]
+  documents LeadDocument[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -759,7 +761,8 @@ model StoredFile {
   sha256      String?
   data        Bytes?
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  leadDocument LeadDocument?
 
   createdAt DateTime @default(now())
 
@@ -809,4 +812,23 @@ model CompanyCategory {
 
   @@index([tenantId])
   @@index([parentId])
+}
+
+// Files attached to an opportunity ("Documentos" tab; also listed on its company). The bytes live in
+// StoredFile (S3 or Postgres); deleting the StoredFile deletes the document.
+model LeadDocument {
+  id           String  @id @default(cuid())
+  tenantId     String
+  leadId       String
+  fileId       String  @unique
+  name         String // original file name, as shown
+  uploadedById String?
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lead   Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  file   StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, leadId])
 }

@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRightLeft, CheckCircle2, CirclePlus, Link2, ListTodo, Mail, Pencil, StickyNote, Receipt } from "lucide-react";
+import { ArrowRightLeft, CheckCircle2, CirclePlus, FileMinus, FileUp, Link2, ListTodo, Mail, Pencil, StickyNote, Receipt } from "lucide-react";
 import type { ActivityDTO } from "@/lib/queries";
 import { entityPath, isEntityTypeClient } from "@/lib/crm-client";
 import { TimeAgo } from "./client-only";
@@ -15,6 +15,8 @@ const ICONS: Record<string, { icon: React.ReactNode; cls: string }> = {
   EMAIL_LOGGED: { icon: <Mail size={12} />, cls: "bg-sky-100 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400" },
   LINKED: { icon: <Link2 size={12} />, cls: "bg-indigo-100 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400" },
   INVOICE: { icon: <Receipt size={12} />, cls: "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
+  DOCUMENT_ADDED: { icon: <FileUp size={12} />, cls: "bg-cyan-100 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-400" },
+  DOCUMENT_DELETED: { icon: <FileMinus size={12} />, cls: "bg-zinc-100 dark:bg-zinc-500/15 text-zinc-600 dark:text-zinc-400" },
 };
 
 export function RecordTimeline({
