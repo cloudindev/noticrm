@@ -84,7 +84,7 @@ export function Cf7Settings({ tenantSlug, view }: { tenantSlug: string; view: Cf
         <div className="flex-1">
           <p className="text-[14px] font-semibold">Conecta los formularios de tu web WordPress</p>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            Cada envío de un formulario de Contact Form 7 crea una oportunidad en fase «Lead» con origen «Web» (y la empresa), asignada al responsable que elijas. La persona se guarda como contacto cuando ganas la oportunidad.
+            Cada envío de un formulario de Contact Form 7 crea una oportunidad en fase «Lead» con origen «Web», asignada al responsable que elijas. La persona y su empresa se guardan en el CRM cuando ganas la oportunidad.
           </p>
           <Button size="sm" className={cn("mt-4", primaryBtn)} disabled={busy === "install"} onClick={() => run("install", () => setCf7Module(tenantSlug, true), "Módulo instalado")}>
             {busy === "install" && <Loader2 size={14} className="mr-1 animate-spin" />} Instalar módulo
@@ -239,7 +239,7 @@ export function Cf7Settings({ tenantSlug, view }: { tenantSlug: string; view: Cf
           <pre className="overflow-x-auto rounded-lg bg-muted/50 p-3 font-mono text-[12px] leading-relaxed">{EXAMPLE}</pre>
         </div>
         <p className="mt-3 text-[12px] text-muted-foreground">
-          Si el contacto ya existe (mismo email o teléfono) se vincula a la nueva oportunidad; si no, sus datos quedan en la oportunidad hasta que la ganes (o pulses «Guardar ya»). La empresa se reutiliza si ya existe una con el mismo nombre. Los envíos que Contact
+          Si el contacto (mismo email o teléfono) o la empresa (mismo nombre) ya existen, se vinculan a la nueva oportunidad; si no, sus datos quedan en la oportunidad hasta que la ganes (o pulses «Guardar ya»). Los envíos que Contact
           Form 7 marca como spam (reCAPTCHA, Akismet…) no llegan a NotiCRM.
         </p>
       </Section>

@@ -58,7 +58,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
       lead={JSON.parse(JSON.stringify(fields))}
       company={company ? { id: company.id, name: company.name, logoUrl: company.logoUrl, sector: company.sector, city: company.addressCity } : null}
       contacts={[...contacts.values()]}
-      pendingContact={person ? null : parsePendingContact(pendingContact)}
+      pendingContact={parsePendingContact(pendingContact)}
       emails={emails.map((e) => ({
         id: e.id,
         subject: e.subject,

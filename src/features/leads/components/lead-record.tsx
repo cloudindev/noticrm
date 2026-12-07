@@ -11,7 +11,7 @@ import { RecordTasks } from "@/features/records/components/record-tasks";
 import { RecordTimeline } from "@/features/records/components/record-timeline";
 import { LEAD_FIELDS } from "@/features/records/fields";
 import { updateRecordField } from "@/features/records/actions";
-import { LEAD_STAGES, OPEN_STAGES, stageLabel } from "../constants";
+import { LEAD_STAGES, OPEN_STAGES, stageColor, stageLabel } from "../constants";
 import { formatDay, formatMoney } from "@/lib/crm-client";
 import { ClientOnly } from "@/features/records/components/client-only";
 import { initialsOf } from "@/lib/initials";
@@ -24,7 +24,7 @@ import { es } from "date-fns/locale";
 import { EmailComposer, EmailList, type EmailDTO } from "@/features/emails/components/email-composer";
 import { RecordNav } from "@/features/records/components/record-nav";
 import type { RecordNeighbours } from "@/features/records/nav";
-import { pendingContactName, type PendingContact } from "../pending-contact";
+import { hasPendingPerson, pendingContactName, type PendingContact } from "../pending-contact";
 import { savePendingContactNow } from "../actions";
 
 interface Props {
@@ -32,7 +32,7 @@ interface Props {
   lead: Record<string, unknown> & { id: string; name: string };
   company: { id: string; name: string; logoUrl: string | null; sector: string | null; city: string | null } | null;
   contacts: { id: string; name: string; jobTitle: string | null; email: string | null; phone: string | null; primary: boolean }[];
-  /** Web form submitter not saved as a contact yet (it is when the opportunity is won). */
+  /** Web form submitter / company not saved yet (they are when the opportunity is won). */
   pendingContact: PendingContact | null;
   emails: EmailDTO[];
   members: MemberItem[];
@@ -63,9 +63,17 @@ export function LeadRecord(p: Props) {
     const res = await savePendingContactNow(p.tenantSlug, p.lead.id);
     setSavingContact(false);
     if ("error" in res) return toast.error(res.error);
-    toast.success(res.created ? "Contacto guardado" : "Vinculado al contacto que ya existía");
+    toast.success("Guardado en el CRM");
   };
   const onChange = (field: string, value: unknown) => setValues((v) => ({ ...v, [field]: value }));
+  // What the web form brought that isn't in the CRM yet.
+  const pendingPerson = p.pendingContact && hasPendingPerson(p.pendingContact) && !p.contacts.some((c) => c.primary) ? p.pendingContact : null;
+  const pendingCompany = !p.company ? (p.pendingContact?.company ?? null) : null;
+  const saveButton = p.permissions.canCreate && (
+    <Button variant="outline" size="sm" className="gap-1.5 shrink-0" disabled={savingContact} onClick={saveContact}>
+      <UserPlus size={13} /> Guardar ya
+    </Button>
+  );
   const name = (values.name as string) || p.lead.name;
   const stage = String(values.status);
   const value = (values.value as number | null) ?? null;
@@ -207,7 +215,23 @@ export function LeadRecord(p: Props) {
       <div className="grid md:grid-cols-2 gap-6">
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">Empresa</h3>
-          {p.company ? (
+          {pendingCompany ? (
+            <div className="flex items-center gap-3 rounded-xl border border-dashed border-amber-400/60 bg-amber-50/40 dark:bg-amber-500/5 p-3">
+              <div className="h-10 w-10 shrink-0 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center">
+                <Building2 size={18} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium truncate">
+                  {pendingCompany}
+                  <span className="ml-2 inline-flex items-center gap-1 text-[10px] uppercase font-semibold text-amber-700 dark:text-amber-400">
+                    <Clock size={10} /> Sin guardar
+                  </span>
+                </div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">Se guardará como empresa al ganar la oportunidad.</div>
+              </div>
+              {!pendingPerson && saveButton}
+            </div>
+          ) : p.company ? (
             <Link
               href={`/${p.tenantSlug}/companies/${p.company.id}`}
               className="flex items-center gap-3 rounded-xl border border-border/60 p-3 hover:bg-muted/30"
@@ -235,42 +259,38 @@ export function LeadRecord(p: Props) {
         </div>
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">Contactos</h3>
-          {p.pendingContact && (
+          {pendingPerson && (
             <div className="flex items-center gap-3 rounded-xl border border-dashed border-amber-400/60 bg-amber-50/40 dark:bg-amber-500/5 p-3">
               <div className="h-8 w-8 shrink-0 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs font-semibold flex items-center justify-center">
-                {initialsOf(pendingContactName(p.pendingContact))}
+                {initialsOf(pendingContactName(pendingPerson))}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium truncate">
-                  {pendingContactName(p.pendingContact)}
+                  {pendingContactName(pendingPerson)}
                   <span className="ml-2 inline-flex items-center gap-1 text-[10px] uppercase font-semibold text-amber-700 dark:text-amber-400">
                     <Clock size={10} /> Sin guardar
                   </span>
                 </div>
-                <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-0.5 break-all">
-                  {p.pendingContact.jobTitle}
-                  {p.pendingContact.email && (
-                    <a href={`mailto:${p.pendingContact.email}`} className="flex items-center gap-1 hover:text-foreground">
-                      <Mail size={11} /> {p.pendingContact.email}
+                <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                  {pendingPerson.jobTitle}
+                  {pendingPerson.email && (
+                    <a href={`mailto:${pendingPerson.email}`} className="flex min-w-0 max-w-full items-center gap-1 hover:text-foreground">
+                      <Mail size={11} className="shrink-0" /> <span className="truncate">{pendingPerson.email}</span>
                     </a>
                   )}
-                  {p.pendingContact.phone && (
-                    <a href={`tel:${p.pendingContact.phone}`} className="flex items-center gap-1 hover:text-foreground">
-                      <Phone size={11} /> {p.pendingContact.phone}
+                  {pendingPerson.phone && (
+                    <a href={`tel:${pendingPerson.phone}`} className="flex min-w-0 max-w-full items-center gap-1 hover:text-foreground">
+                      <Phone size={11} className="shrink-0" /> <span className="truncate">{pendingPerson.phone}</span>
                     </a>
                   )}
                 </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5">Llegó por el formulario web. Se guardará como contacto al ganar la oportunidad.</div>
               </div>
-              {p.permissions.canCreate && (
-                <Button variant="outline" size="sm" className="gap-1.5 shrink-0" disabled={savingContact} onClick={saveContact}>
-                  <UserPlus size={13} /> Guardar ya
-                </Button>
-              )}
+              {saveButton}
             </div>
           )}
           {p.contacts.length === 0 ? (
-            !p.pendingContact && 
+            !pendingPerson && 
 <p className="text-sm text-muted-foreground border border-dashed rounded-xl p-4 text-center">Sin contactos vinculados.</p>
           ) : (
             <div className="space-y-2">
@@ -330,7 +350,10 @@ export function LeadRecord(p: Props) {
         title={name}
         subtitle={
           <span className="flex items-center flex-wrap gap-x-3 gap-y-1">
-            <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{stageLabel(stage)}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-border/60 px-1.5 py-0.5 text-xs font-medium text-foreground">
+              <span className={cn("h-1.5 w-1.5 rounded-full", stageColor(stage))} />
+              {stageLabel(stage)}
+            </span>
             <span>{formatMoney(value)}</span>
             {p.company && <span>· {p.company.name}</span>}
           </span>

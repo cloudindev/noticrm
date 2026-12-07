@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { logActivity, logoFromWebsite } from "@/lib/crm";
+import { logActivity } from "@/lib/crm";
 import { stageProbability } from "@/features/leads/constants";
 import { contactName, leadNotes, type WebFormSubmission } from "./parse";
 import type { PendingContact } from "@/features/leads/pending-contact";
@@ -44,44 +44,24 @@ async function resolveOwner(tenantId: string, preferred: string | null) {
 }
 
 /**
- * Creates (or reuses) the company and always creates a new lead with source "Web", stage "Lead".
- * An existing contact (email, case-insensitive, then phone) is linked; a new one is kept on the lead
- * as `pendingContact` and only saved as a Person when the opportunity is won. Companies match by name.
+ * Always creates a new lead with source "Web", stage "Lead". An existing contact (email,
+ * case-insensitive, then phone) and an existing company (same name) are linked as they are. A new
+ * submitter or company is not saved yet: the details stay on the lead (`pendingContact`) and become
+ * a Person / Company only when the opportunity is won.
  */
 export async function ingestWebForm(endpoint: { id: string; tenantId: string; ownerId: string | null }, s: WebFormSubmission, origin: string | null) {
   const tenantId = endpoint.tenantId;
   const ownerId = await resolveOwner(tenantId, endpoint.ownerId);
   const { name, lastName } = contactName(s);
 
-  // Company
-  let companyId: string | null = null;
-  let companyCreated = false;
-  if (s.company) {
-    const companyName = s.company.slice(0, 200);
-    const existing = await prisma.company.findFirst({
-      where: { tenantId, name: { equals: companyName, mode: "insensitive" } },
-      select: { id: true },
-    });
-    if (existing) companyId = existing.id;
-    else {
-      const c = await prisma.company.create({
-        data: {
-          tenantId,
-          ownerId,
-          name: companyName,
-          website: s.website,
-          logoUrl: logoFromWebsite(s.website),
-          addressCity: s.city,
-        },
-        select: { id: true },
-      });
-      companyId = c.id;
-      companyCreated = true;
-    }
-  }
+  // Company: linked only if it already exists.
+  const companyName = s.company?.slice(0, 200) ?? null;
+  const existingCompany = companyName
+    ? await prisma.company.findFirst({ where: { tenantId, name: { equals: companyName, mode: "insensitive" } }, select: { id: true } })
+    : null;
+  let companyId = existingCompany?.id ?? null;
 
-  // Contact: an existing person (same email, then phone) is linked as is. A new submitter is not
-  // saved as a Person yet: their details stay on the opportunity until it is won.
+  // Contact: linked only if it already exists (same email, then phone).
   const match = s.email
     ? await prisma.person.findFirst({ where: { tenantId, email: { equals: s.email, mode: "insensitive" } }, orderBy: { createdAt: "asc" } })
     : s.phone
@@ -89,9 +69,21 @@ export async function ingestWebForm(endpoint: { id: string; tenantId: string; ow
       : null;
   const personId = match?.id ?? null;
   if (!companyId && match?.companyId) companyId = match.companyId;
-  const pendingContact: PendingContact | null = match
-    ? null
-    : { name, lastName, email: s.email, phone: s.phone, jobTitle: s.jobTitle, city: s.city };
+
+  // Whatever doesn't exist yet waits on the opportunity until it is won.
+  const pendingPerson = !match;
+  const pendingCompany = Boolean(companyName) && !companyId;
+  const pendingContact: PendingContact | null =
+    pendingPerson || pendingCompany
+      ? {
+          ...(pendingPerson
+            ? { name, lastName, email: s.email, phone: s.phone, jobTitle: s.jobTitle }
+            : { name: null, lastName: null, email: null, phone: null, jobTitle: null }),
+          city: s.city,
+          company: pendingCompany ? companyName : null,
+          website: pendingCompany ? s.website : null,
+        }
+      : null;
 
   // Lead (always new: each submission is a new request)
   const who = s.company ?? [name, lastName].filter(Boolean).join(" ");
@@ -119,15 +111,7 @@ export async function ingestWebForm(endpoint: { id: string; tenantId: string; ow
   const via = "desde un formulario web";
   await logActivity({ tenantId, entityType: "LEAD", entityId: lead.id, type: "CREATED", summary: `creó la oportunidad ${via}` });
   if (personId) await logActivity({ tenantId, entityType: "PERSON", entityId: personId, type: "LINKED", summary: `vinculó una nueva oportunidad ${via}` });
-  if (companyId) {
-    await logActivity({
-      tenantId,
-      entityType: "COMPANY",
-      entityId: companyId,
-      type: companyCreated ? "CREATED" : "LINKED",
-      summary: companyCreated ? `creó la empresa ${via}` : `vinculó una nueva oportunidad ${via}`,
-    });
-  }
+  if (companyId) await logActivity({ tenantId, entityType: "COMPANY", entityId: companyId, type: "LINKED", summary: `vinculó una nueva oportunidad ${via}` });
 
-  return { leadId: lead.id, personId, companyId, companyCreated };
+  return { leadId: lead.id, personId, companyId };
 }

@@ -133,6 +133,12 @@ export function LeadsClient({ rows: initial, tenantSlug, permissions, companies,
             <CompanyLogo name={r.companyName} logoUrl={r.companyLogoUrl} size={14} />
             <span className="truncate">{r.companyName}</span>
           </Link>
+        ) : r.companyName ? (
+          // From the web form, not saved as a company until the opportunity is won.
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border px-1.5 py-0.5 max-w-full text-muted-foreground" title="Sin guardar: se crea al ganar la oportunidad">
+            <CompanyLogo name={r.companyName} logoUrl={null} size={14} />
+            <span className="truncate">{r.companyName}</span>
+          </span>
         ) : (
           <span className="text-muted-foreground/40">—</span>
         ),
