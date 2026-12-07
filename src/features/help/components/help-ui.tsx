@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { AlertTriangle, ChevronRight, CircleCheck, Lightbulb, Mail, MessageCircleQuestion } from "lucide-react";
+import { AlertTriangle, ChevronRight, CircleCheck, Lightbulb, MessageCircleQuestion, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RichText } from "./rich-text";
 
@@ -75,7 +75,7 @@ export function Paragraphs({ body, className }: { body: string | string[]; class
   );
 }
 
-export function ContactCard({ email, className }: { email: string; className?: string }) {
+export function ContactCard({ className }: { className?: string }) {
   return (
     <section
       aria-labelledby="contact-title"
@@ -99,13 +99,13 @@ export function ContactCard({ email, className }: { email: string; className?: s
           Escríbenos contándonos qué necesitas y te ayudamos a resolverlo.
         </p>
       </div>
-      <a
-        href={`mailto:${email}`}
+      <Link
+        href="/contacto?motivo=soporte"
         className="relative mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-[#2f6bff] px-4 text-[14px] font-medium text-white shadow-[0_1px_2px_rgb(16_24_40/0.12),inset_0_1px_0_rgb(255_255_255/0.14)] transition-colors hover:bg-[#1f5af0] sm:mt-0"
       >
-        <Mail className="size-4" aria-hidden />
+        <Send className="size-4" aria-hidden />
         Contactar con soporte
-      </a>
+      </Link>
     </section>
   );
 }

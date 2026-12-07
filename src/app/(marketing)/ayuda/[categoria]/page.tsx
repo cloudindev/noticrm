@@ -7,7 +7,7 @@ import { CategoryIcon } from "@/features/help/components/category-icon";
 import { Breadcrumbs, ContactCard } from "@/features/help/components/help-ui";
 import { HelpSidebar } from "@/features/help/components/help-sidebar";
 import { articleHref, getArticles, getCategories, getCategory, readingMinutes } from "@/features/help/registry";
-import { CONTACT_EMAIL, Container } from "../../_components/ui";
+import { Container } from "../../_components/ui";
 
 export const dynamicParams = false;
 
@@ -37,7 +37,7 @@ export default async function HelpCategoryPage({ params }: { params: Promise<{ c
   return (
     <Container className="py-10 sm:py-14">
       <div className="grid gap-10 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-14">
-        <HelpSidebar category={category.slug} contactEmail={CONTACT_EMAIL} />
+        <HelpSidebar category={category.slug} />
 
         <div className="min-w-0">
           <Breadcrumbs items={[{ label: "Ayuda", href: "/ayuda" }, { label: category.title }]} />
@@ -84,7 +84,7 @@ export default async function HelpCategoryPage({ params }: { params: Promise<{ c
             ))}
           </ol>
 
-          <ContactCard email={CONTACT_EMAIL} className="mt-12" />
+          <ContactCard className="mt-12" />
         </div>
       </div>
     </Container>

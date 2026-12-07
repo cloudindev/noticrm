@@ -4,7 +4,6 @@ import { cn } from "@/lib/utils";
 /* Shared building blocks for the public landing (server components, no hooks). */
 
 export const SITE_URL = "https://www.noticrm.com";
-export const CONTACT_EMAIL = "hola@noticrm.com";
 
 /** Brand blue (#2f6bff) for fills; the darker shade is used for small text so it keeps AA contrast. */
 export const brandText = "text-[#1f5af0] dark:text-[#8eb0ff]";

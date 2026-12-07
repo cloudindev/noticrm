@@ -66,12 +66,10 @@ function Highlight({ text, query }: { text: string; query: string }) {
 export function HelpSearch({
   entries,
   size = "lg",
-  contactEmail,
   className,
 }: {
   entries: HelpSearchEntry[];
   size?: "lg" | "sm";
-  contactEmail: string;
   className?: string;
 }) {
   const router = useRouter();
@@ -212,9 +210,9 @@ export function HelpSearch({
               <p className="text-[14px] font-medium text-foreground">Sin resultados para «{deferred.trim()}»</p>
               <p className="mt-1 text-[13px] text-muted-foreground">
                 Prueba con otras palabras o{" "}
-                <a href={`mailto:${contactEmail}`} className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4">
+                <Link href="/contacto?motivo=soporte" className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4">
                   escríbenos <ArrowRight className="size-3" />
-                </a>
+                </Link>
               </p>
             </div>
           )}

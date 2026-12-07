@@ -924,3 +924,20 @@ model HelpArticleFeedback {
   @@unique([article, voterHash])
   @@index([article, createdAt])
 }
+
+// Public contact form (/contacto). Stored so no message is lost if the notification email fails.
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  company   String?
+  /// ventas | soporte | facturacion | privacidad | otro
+  topic     String
+  message   String
+  /// Whether the notification email reached the team inbox.
+  notified  Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

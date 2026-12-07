@@ -4,7 +4,7 @@ import { NotiLogo } from "@/features/auth/components/auth-ui";
 import { HomeLogo } from "./_components/home-logo";
 import { cn } from "@/lib/utils";
 import { MobileNav } from "./_components/mobile-nav";
-import { CONTACT_EMAIL, Container, primaryLink, textLink } from "./_components/ui";
+import { Container, primaryLink, textLink } from "./_components/ui";
 
 // Landing sections are linked as "/#…" so they also work from other pages (e.g. /ayuda).
 const NAV = [
@@ -38,7 +38,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       </a>
 
       <header className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
-        <Container className="relative flex h-14 items-center gap-6">
+        <Container className="relative flex h-14 items-center gap-6 lg:gap-10">
           <HomeLogo />
           <nav aria-label="Principal" className="hidden md:block">
             <ul className="flex items-center gap-0.5">
@@ -46,7 +46,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
                 <li key={l.href}>
                   <a
                     href={l.href}
-                    className={cn(textLink, "rounded-md px-2.5 py-1.5 text-[13.5px] text-muted-foreground lg:px-3")}
+                    className={cn(textLink, "rounded-md px-2.5 py-1.5 text-[14px] font-medium text-foreground/80 hover:bg-muted/70 lg:px-3")}
                   >
                     {l.label}
                   </a>
@@ -57,7 +57,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
           <div className="ml-auto flex items-center gap-2">
             <Link
               href="/login"
-              className={cn(textLink, "hidden rounded-md px-3 py-1.5 text-[13.5px] font-medium text-muted-foreground md:inline-flex")}
+              className={cn(textLink, "hidden rounded-md px-3 py-1.5 text-[14px] font-medium text-foreground/80 hover:bg-muted/70 md:inline-flex")}
             >
               Iniciar sesión
             </Link>
@@ -117,9 +117,9 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
                 </Link>
               </li>
               <li>
-                <a href={`mailto:${CONTACT_EMAIL}`} className={textLink}>
-                  {CONTACT_EMAIL}
-                </a>
+                <Link href="/contacto" className={textLink}>
+                  Contacto
+                </Link>
               </li>
               <li>
                 <Link href="/terms" className={textLink}>

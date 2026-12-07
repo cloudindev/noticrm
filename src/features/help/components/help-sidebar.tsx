@@ -6,10 +6,10 @@ import { CategoryIcon } from "./category-icon";
 import { HelpSearch } from "./help-search";
 
 /** Docs-style navigation: every category, with the current one expanded to show its articles. */
-export function HelpSidebar({ category, article, contactEmail }: { category: string; article?: string; contactEmail: string }) {
+export function HelpSidebar({ category, article }: { category: string; article?: string }) {
   return (
     <aside className="lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto lg:pr-2 lg:pb-6">
-      <HelpSearch entries={getSearchIndex()} size="sm" contactEmail={contactEmail} />
+      <HelpSearch entries={getSearchIndex()} size="sm" />
       <nav aria-label="Temas de ayuda" className="mt-5 hidden lg:block">
         <ul className="space-y-0.5">
           {getCategories().map((c) => {

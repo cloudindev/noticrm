@@ -23,6 +23,8 @@ export async function sendEmail(opts: {
   html: string;
   text?: string;
   link?: string;
+  /** Where replies go (e.g. the visitor who wrote through the contact form). */
+  replyTo?: string;
 }): Promise<boolean> {
   const resend = getClient();
   const logLink = (reason: string) => {
@@ -41,6 +43,7 @@ export async function sendEmail(opts: {
       subject: opts.subject,
       html,
       ...((opts.text ?? text) ? { text: opts.text ?? text } : {}),
+      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
     });
     if (error) {
       console.error("Resend error:", error);

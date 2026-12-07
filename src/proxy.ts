@@ -21,6 +21,7 @@ export default auth((req) => {
     pathname === "/terms" ||
     pathname === "/privacy" ||
     pathname === "/ayuda" ||
+    pathname === "/contacto" ||
     pathname.startsWith("/ayuda/") ||
     pathname === "/sitemap.xml" ||
     pathname === "/robots.txt" ||

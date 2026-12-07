@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useSyncExternalStore, useTransition } from "react";
+import Link from "next/link";
 import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { submitHelpFeedback } from "../actions";
@@ -40,7 +41,7 @@ function storeVote(article: string, rating: number) {
 
 type Phase = "idle" | "comment" | "done";
 
-export function ArticleFeedback({ article, contactEmail }: { article: string; contactEmail: string }) {
+export function ArticleFeedback({ article }: { article: string }) {
   const savedVote = useSyncExternalStore(
     subscribe,
     () => Number(localStorage.getItem(voteKey(article))) || 0,
@@ -84,10 +85,10 @@ export function ArticleFeedback({ article, contactEmail }: { article: string; co
               ¡Gracias por tu valoración!
             </p>
             <p className="mt-1 text-[14px] leading-relaxed text-muted-foreground">
-              Nos ayuda a mejorar la ayuda de NotiCRM. Si necesitas algo más, escríbenos a{" "}
-              <a href={`mailto:${contactEmail}`} className="font-medium text-foreground underline underline-offset-4">
-                {contactEmail}
-              </a>
+              Nos ayuda a mejorar la ayuda de NotiCRM. Si necesitas algo más,{" "}
+              <Link href="/contacto?motivo=soporte" className="font-medium text-foreground underline underline-offset-4">
+                escríbenos
+              </Link>
               .
             </p>
           </div>

@@ -14,7 +14,7 @@ import {
   getPopularArticles,
   getSearchIndex,
 } from "@/features/help/registry";
-import { CONTACT_EMAIL, Container, Eyebrow } from "../_components/ui";
+import { Container, Eyebrow } from "../_components/ui";
 
 const TITLE = "Centro de ayuda · NotiCRM";
 const DESCRIPTION =
@@ -55,7 +55,7 @@ export default function HelpHomePage() {
             <p className="mx-auto mt-4 max-w-[560px] text-[16px] leading-relaxed text-pretty text-muted-foreground sm:text-[17px]">
               {total} guías paso a paso para sacar todo el partido a NotiCRM, de tu primer cliente a tu primera factura.
             </p>
-            <HelpSearch entries={getSearchIndex()} contactEmail={CONTACT_EMAIL} className="mx-auto mt-8 max-w-[640px]" />
+            <HelpSearch entries={getSearchIndex()} className="mx-auto mt-8 max-w-[640px]" />
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[13px]">
               <span className="text-muted-foreground">Populares:</span>
               {popular.slice(0, 5).map((a) => (
@@ -132,7 +132,7 @@ export default function HelpHomePage() {
             })}
           </ul>
 
-          <ContactCard email={CONTACT_EMAIL} className="mt-12" />
+          <ContactCard className="mt-12" />
         </Container>
       </section>
     </>

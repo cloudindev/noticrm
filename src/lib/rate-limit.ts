@@ -68,6 +68,9 @@ export const RATE_LIMITS = {
   mcpUserDaily: { name: "mcp:user-day", limit: 3000, windowMs: DAY },
   // Help center "¿Te ha resultado útil?" votes (public, by IP).
   helpFeedbackIp: { name: "help-feedback:ip", limit: 30, windowMs: HOUR },
+  // Public contact form (/contacto), by IP.
+  contactFormIp: { name: "contact-form:ip", limit: 5, windowMs: HOUR },
+  contactFormIpDaily: { name: "contact-form:ip-day", limit: 20, windowMs: DAY },
 } as const satisfies Record<string, RateLimitRule>;
 
 /* --------------------------------------------------------------------------

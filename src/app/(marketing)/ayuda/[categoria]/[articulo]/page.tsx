@@ -22,7 +22,7 @@ import {
   getSiblings,
   readingMinutes,
 } from "@/features/help/registry";
-import { CONTACT_EMAIL, Container, SITE_URL } from "../../../_components/ui";
+import { Container, SITE_URL } from "../../../_components/ui";
 
 export const dynamicParams = false;
 
@@ -94,7 +94,7 @@ export default async function HelpArticlePage({ params }: { params: Promise<Para
     <Container className="py-10 sm:py-14">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <div className="grid gap-10 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-14 xl:grid-cols-[250px_minmax(0,1fr)_200px]">
-        <HelpSidebar category={category.slug} article={article.slug} contactEmail={CONTACT_EMAIL} />
+        <HelpSidebar category={category.slug} article={article.slug} />
 
         <article className="min-w-0 max-w-[720px]">
           <Breadcrumbs
@@ -233,7 +233,7 @@ export default async function HelpArticlePage({ params }: { params: Promise<Para
           </div>
 
           <div className="mt-12">
-            <ArticleFeedback article={articleId(article)} contactEmail={CONTACT_EMAIL} />
+            <ArticleFeedback article={articleId(article)} />
           </div>
 
           {(prev || next) && (
@@ -290,7 +290,7 @@ export default async function HelpArticlePage({ params }: { params: Promise<Para
             </section>
           )}
 
-          <ContactCard email={CONTACT_EMAIL} className="mt-12" />
+          <ContactCard className="mt-12" />
         </article>
 
         <div className="hidden xl:block">

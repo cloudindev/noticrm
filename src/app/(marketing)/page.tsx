@@ -31,7 +31,6 @@ import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 import { ProductPreview } from "./_components/product-preview";
 import { AiChatMock, ForecastMini, InvoiceMock, SignatureMock, TimelineMini } from "./_components/visuals";
 import {
-  CONTACT_EMAIL,
   Container,
   IconTile,
   SITE_URL,
@@ -668,19 +667,6 @@ function Modules() {
               <p className="mt-auto pt-4 text-[12px] font-medium text-muted-foreground">{category}</p>
             </li>
           ))}
-          <li className="flex flex-col justify-center rounded-xl border border-dashed border-border p-5">
-            <h3 className="text-[15px] font-semibold text-foreground">¿Echas algo en falta?</h3>
-            <p className="mt-1 text-[13.5px] leading-relaxed text-muted-foreground">
-              Cuéntanos qué módulo necesita tu equipo en{" "}
-              <a
-                href={`mailto:${CONTACT_EMAIL}`}
-                className="font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/35"
-              >
-                {CONTACT_EMAIL}
-              </a>
-              .
-            </p>
-          </li>
         </ul>
       </Container>
     </section>
@@ -735,9 +721,9 @@ function Pricing() {
               </Link>
               <p className="mt-3 text-center text-[12.5px] text-muted-foreground">
                 ¿Tienes dudas?{" "}
-                <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline">
+                <Link href="/contacto?motivo=ventas" className="font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline">
                   Escríbenos
-                </a>
+                </Link>
               </p>
             </div>
           </div>
@@ -772,13 +758,20 @@ function Faq() {
             title="Lo que suelen preguntarnos."
             description={
               <>
-                ¿No encuentras tu respuesta? Escríbenos a{" "}
-                <a
-                  href={`mailto:${CONTACT_EMAIL}`}
+                ¿No encuentras tu respuesta? Consulta el{" "}
+                <Link
+                  href="/ayuda"
                   className="font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/35"
                 >
-                  {CONTACT_EMAIL}
-                </a>
+                  centro de ayuda
+                </Link>{" "}
+                o{" "}
+                <Link
+                  href="/contacto"
+                  className="font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/35"
+                >
+                  escríbenos
+                </Link>
                 .
               </>
             }
