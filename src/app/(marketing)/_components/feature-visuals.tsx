@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
+import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
 import { cn } from "@/lib/utils";
 import { Avatar, WindowFrame } from "./ui";
 
@@ -219,19 +220,11 @@ export function PermissionsMock() {
 
 /* ----------------------------------------------------------- integrations */
 
-function LetterMark({ letter, color }: { letter: string; color: string }) {
-  return (
-    <span className="flex size-10 items-center justify-center rounded-[11px] text-[15px] font-bold text-white" style={{ background: color }}>
-      {letter}
-    </span>
-  );
-}
-
 export function IntegrationsMock() {
   const apps: { name: string; mark: React.ReactNode; soon?: boolean }[] = [
     { name: "ChatGPT", mark: <ChatGptLogo className="size-10 rounded-[11px]" /> },
-    { name: "Claude", mark: <LetterMark letter="C" color="#d97757" /> },
-    { name: "Gemini", mark: <LetterMark letter="G" color="#4f7cf7" /> },
+    { name: "Claude", mark: <AiAppLogo app="claude" className="size-10 rounded-[11px]" /> },
+    { name: "Gemini", mark: <AiAppLogo app="gemini" className="size-10 rounded-[11px]" /> },
     { name: "WordPress", mark: <WordPressLogo className="size-8" /> },
     { name: "Google", mark: <GoogleLogo className="size-7" />, soon: true },
     { name: "Microsoft 365", mark: <MicrosoftLogo className="size-7" />, soon: true },
@@ -252,14 +245,6 @@ export function IntegrationsMock() {
           >
             <span className="flex size-10 items-center justify-center">{a.mark}</span>
             <span className="text-center text-[11px] leading-tight font-medium text-foreground">{a.name}</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-px text-[9.5px] font-medium",
-                a.soon ? "bg-muted text-muted-foreground" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              )}
-            >
-              {a.soon ? "Próximamente" : "Disponible"}
-            </span>
           </li>
         ))}
       </ul>

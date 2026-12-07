@@ -643,14 +643,6 @@ function Modules() {
             title="Añade módulos cuando los necesites."
             description="Actívalos desde el marketplace de tu espacio de trabajo. Están incluidos en el plan, sin coste adicional."
           />
-          <p className="flex items-center gap-4 text-[12.5px] text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-emerald-500" aria-hidden /> Disponible
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-zinc-300 dark:bg-zinc-600" aria-hidden /> Próximamente
-            </span>
-          </p>
         </div>
 
         <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -673,15 +665,6 @@ function Modules() {
                     className="flex size-10 items-center justify-center rounded-[11px] border border-border bg-white shadow-xs"
                   >
                     {logo}
-                  </span>
-                )}
-                {available ? (
-                  <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11.5px] font-medium text-emerald-700 dark:text-emerald-400">
-                    Disponible
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11.5px] font-medium text-muted-foreground">
-                    Próximamente
                   </span>
                 )}
               </div>
