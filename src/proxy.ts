@@ -22,6 +22,10 @@ export default auth((req) => {
     pathname === "/privacy" ||
     pathname === "/ayuda" ||
     pathname === "/contacto" ||
+    pathname === "/funcionalidades" ||
+    pathname === "/crm-con-ia" ||
+    pathname === "/facturacion" ||
+    pathname === "/firma-electronica" ||
     pathname.startsWith("/ayuda/") ||
     pathname === "/sitemap.xml" ||
     pathname === "/robots.txt" ||

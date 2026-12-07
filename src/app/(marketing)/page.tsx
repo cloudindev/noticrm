@@ -272,7 +272,8 @@ const PRICING_FEATURES = [
   "Registros ilimitados",
 ];
 
-const FAQ = [
+/** `a` is plain text (also used for the FAQPage JSON-LD); `rich` overrides how it renders. */
+const FAQ: { q: string; a: string; rich?: React.ReactNode }[] = [
   {
     q: "¿Cuánto cuesta NotiCRM?",
     a: `Hay un único plan, con todas las funcionalidades y los módulos del marketplace incluidos. Pagas por cada miembro de tu espacio de trabajo y cuanto más grande es el equipo, menos cuesta cada usuario: ${PRICE_TIERS.map((t, i) => `${tierLabel(i).toLowerCase()}, ${t.price} €`).join("; ")} por usuario y mes + IVA. No hay límite de registros.`,
@@ -287,11 +288,26 @@ const FAQ = [
   },
   {
     q: "¿La facturación es compatible con VeriFactu?",
-    a: "El módulo de Facturación guarda cada factura emitida en un registro encadenado con huella SHA-256, al estilo de VeriFactu, para que cualquier alteración sea detectable. NotiCRM no envía por ahora los registros a la AEAT ni está certificado como sistema VeriFactu: consulta con tu asesor cómo encaja en tus obligaciones.",
+    a: "El módulo de Facturación guarda cada factura emitida en un registro encadenado con huella SHA-256, al estilo de VeriFactu, para que cualquier alteración sea detectable.",
   },
   {
     q: "¿Cuánto cuesta la firma electrónica?",
-    a: "La firma electrónica funciona con DocuFirma, que la cobra directamente: necesitas su Plan Pro para enviar documentos y puedes comprar packs de firmas y de SMS cuando los necesites. Cada espacio de trabajo empieza con 5 firmas de bienvenida. NotiCRM no cobra ni intermedia estos pagos.",
+    a: "La firma electrónica funciona con DocuFirma. Necesitas su Plan Pro (9 €/mes) para enviar documentos y puedes comprar packs de firmas y de SMS cuando los necesites. Cada espacio de trabajo empieza con 5 firmas de bienvenida. NotiCRM no cobra ni intermedia estos pagos.",
+    rich: (
+      <>
+        La firma electrónica funciona con{" "}
+        <a
+          href="https://docufirma.es/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/35"
+        >
+          DocuFirma
+        </a>
+        . Necesitas su Plan Pro (9 €/mes) para enviar documentos y puedes comprar packs de firmas y de SMS cuando los necesites. Cada
+        espacio de trabajo empieza con 5 firmas de bienvenida. NotiCRM no cobra ni intermedia estos pagos.
+      </>
+    ),
   },
   {
     q: "¿Puedo traer mis datos desde Excel u otro CRM?",
@@ -782,29 +798,10 @@ function Faq() {
             id="faq-title"
             eyebrow="Preguntas frecuentes"
             title="Lo que suelen preguntarnos."
-            description={
-              <>
-                ¿No encuentras tu respuesta? Consulta el{" "}
-                <Link
-                  href="/ayuda"
-                  className="font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/35"
-                >
-                  centro de ayuda
-                </Link>{" "}
-                o{" "}
-                <Link
-                  href="/contacto"
-                  className="font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/35"
-                >
-                  escríbenos
-                </Link>
-                .
-              </>
-            }
           />
         </div>
         <div className="divide-y divide-border border-y border-border">
-          {FAQ.map(({ q, a }) => (
+          {FAQ.map(({ q, a, rich }) => (
             <details key={q} className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[15px] font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-[#2f6bff]/35 [&::-webkit-details-marker]:hidden">
                 <h3>{q}</h3>
@@ -816,7 +813,7 @@ function Faq() {
                   <span className="absolute h-2.5 w-px bg-current transition-transform group-open:scale-y-0" />
                 </span>
               </summary>
-              <p className="pr-10 pb-5 text-[14.5px] leading-relaxed text-muted-foreground">{a}</p>
+              <p className="pr-10 pb-5 text-[14.5px] leading-relaxed text-muted-foreground">{rich ?? a}</p>
             </details>
           ))}
         </div>

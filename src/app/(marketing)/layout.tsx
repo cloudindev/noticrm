@@ -8,19 +8,19 @@ import { Container, primaryLink, textLink } from "./_components/ui";
 
 // Landing sections are linked as "/#…" so they also work from other pages (e.g. /ayuda).
 const NAV = [
-  { href: "/#producto", label: "Producto" },
-  { href: "/#ia", label: "IA" },
-  { href: "/#facturacion", label: "Facturación" },
-  { href: "/#firma", label: "Firma electrónica" },
+  { href: "/funcionalidades", label: "Funcionalidades" },
+  { href: "/crm-con-ia", label: "IA" },
+  { href: "/facturacion", label: "Facturación" },
+  { href: "/firma-electronica", label: "Firma electrónica" },
   { href: "/#precios", label: "Precios" },
   { href: "/ayuda", label: "Ayuda" },
 ];
 
 const FOOTER_PRODUCT = [
-  { href: "/#producto", label: "Funcionalidades" },
-  { href: "/#ia", label: "Asistente de IA" },
-  { href: "/#facturacion", label: "Facturación" },
-  { href: "/#firma", label: "Firma electrónica" },
+  { href: "/funcionalidades", label: "Funcionalidades" },
+  { href: "/crm-con-ia", label: "CRM con IA" },
+  { href: "/facturacion", label: "Facturación" },
+  { href: "/firma-electronica", label: "Firma electrónica" },
   { href: "/#modulos", label: "Módulos" },
   { href: "/#precios", label: "Precios" },
 ];
