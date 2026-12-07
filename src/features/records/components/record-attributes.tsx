@@ -242,7 +242,7 @@ function OptionList({
   allowClear,
   search,
 }: {
-  options: { value: string; label: string; icon?: React.ReactNode }[];
+  options: { value: string; label: string; icon?: React.ReactNode; color?: string }[];
   selected: string | null;
   onPick: (v: string | null) => void;
   allowClear: boolean;
@@ -261,6 +261,7 @@ function OptionList({
           {options.map((o) => (
             <CommandItem key={o.value} value={o.label} onSelect={() => onPick(o.value)} className="text-xs cursor-pointer gap-2">
               {o.icon}
+              {o.color && <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", o.color)} />}
               <span className="truncate">{o.label}</span>
               {o.value === selected && <Check size={14} className="ml-auto" />}
             </CommandItem>
@@ -275,11 +276,18 @@ function SelectValue(props: Props & { def: FieldDef }) {
   const { def, canEdit } = props;
   const { value, save } = useFieldSaver(props, def.key);
   const [open, setOpen] = useState(false);
-  const label = def.options?.find((o) => o.value === value)?.label;
+  const option = def.options?.find((o) => o.value === value);
+  const label = option?.label;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger disabled={!canEdit} className={valueBtnCls}>
-        {label ? (
+        {option?.color ? (
+          // Same chip as the list (e.g. opportunity stages): colored dot, outlined.
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-border/60 px-1.5 py-0.5 text-xs font-medium">
+            <span className={cn("h-1.5 w-1.5 rounded-full", option.color)} />
+            {label}
+          </span>
+        ) : label ? (
           <span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium border border-border/50">{label}</span>
         ) : (
           <Empty canEdit={canEdit} />

@@ -23,7 +23,8 @@ export type FieldDef = {
   key: string;
   label: string;
   type: FieldType;
-  options?: { value: string; label: string }[];
+  /** `color`: Tailwind bg class of the option's dot (lead stages), shown like the table's chip. */
+  options?: { value: string; label: string; color?: string }[];
   required?: boolean;
   group?: string;
   placeholder?: string;
@@ -102,7 +103,7 @@ export const LEAD_FIELDS: FieldDef[] = [
     key: "status",
     label: "Fase",
     type: "select",
-    options: LEAD_STAGES.map((s) => ({ value: s.id, label: s.label })),
+    options: LEAD_STAGES.map((s) => ({ value: s.id, label: s.label, color: s.color })),
     group: "Registro",
   },
   { key: "value", label: "Valor", type: "currency", group: "Registro" },
