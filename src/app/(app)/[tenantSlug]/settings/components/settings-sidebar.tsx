@@ -12,7 +12,16 @@ const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 
 type NavLink = { href: string; label: string; icon: React.ElementType; keywords: string };
 
-export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: string; isAdmin?: boolean }) {
+export function SettingsSidebar({
+  tenantSlug,
+  isAdmin = false,
+  modules = { esign: false, cf7: false, chatgpt: false },
+}: {
+  tenantSlug: string;
+  isAdmin?: boolean;
+  /** Active modules: only those get a settings link. */
+  modules?: { esign: boolean; cf7: boolean; chatgpt: boolean };
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -50,14 +59,14 @@ export function SettingsSidebar({ tenantSlug, isAdmin = false }: { tenantSlug: s
     {
       title: "Módulos",
       links: [
-        ...(isAdmin
-          ? [
-              { href: `${base}/modules`, label: "Módulos instalados", icon: Blocks, keywords: "módulos marketplace instalar facturación firma" },
-              { href: `${base}/modules/docufirma`, label: "Firma electrónica", icon: PenLine, keywords: "firma electrónica docufirma firmar presupuestos sms plan pro packs" },
-              { href: `${base}/modules/cf7`, label: "Formularios CF7", icon: Webhook, keywords: "formularios web wordpress contact form 7 cf7 webhook leads prospectos origen web" },
-            ]
+        ...(isAdmin ? [{ href: `${base}/modules`, label: "Módulos instalados", icon: Blocks, keywords: "módulos marketplace instalar facturación firma" }] : []),
+        ...(isAdmin && modules.esign
+          ? [{ href: `${base}/modules/docufirma`, label: "Firma electrónica", icon: PenLine, keywords: "firma electrónica docufirma firmar presupuestos sms plan pro packs" }]
           : []),
-        { href: `${base}/modules/chatgpt`, label: "ChatGPT", icon: MessageCircle, keywords: "chatgpt openai conectar app mcp integración asistente" },
+        ...(isAdmin && modules.cf7
+          ? [{ href: `${base}/modules/cf7`, label: "Formularios CF7", icon: Webhook, keywords: "formularios web wordpress contact form 7 cf7 webhook leads prospectos origen web" }]
+          : []),
+        ...(modules.chatgpt ? [{ href: `${base}/modules/chatgpt`, label: "ChatGPT", icon: MessageCircle, keywords: "chatgpt openai conectar app mcp integración asistente" }] : []),
       ],
     },
   ];

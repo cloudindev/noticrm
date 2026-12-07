@@ -27,7 +27,7 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
   const esignOn = isDocuFirmaActive(await getDocuFirmaRow(ctx.tenant.id));
   const billingOn = isBillingInstalled(ctx.tenant);
 
-  const rows = [
+  const all = [
     {
       icon: <Receipt size={18} className="text-[#2f6bff]" />,
       title: "Facturación",
@@ -61,10 +61,20 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
       href: `/${tenantSlug}/settings/modules/chatgpt`,
     },
   ];
+  // Only what's active here; browsing and installing happens in the Marketplace.
+  const rows = all.filter((r) => r.on);
 
   return (
-    <SettingsPage icon={<Blocks size={16} />} title="Módulos" description="Módulos opcionales de este espacio de trabajo. Instala más desde el Marketplace.">
-      <div className="divide-y divide-border/50 rounded-xl border border-border/60">
+    <SettingsPage icon={<Blocks size={16} />} title="Módulos instalados" description="Módulos activos en este espacio de trabajo. Descubre e instala más desde el Marketplace.">
+      {rows.length === 0 && (
+        <div className="rounded-xl border border-dashed border-border/60 p-6 text-center text-[13px] text-muted-foreground">
+          No hay ningún módulo instalado.{" "}
+          <Link href={`/${tenantSlug}/marketplace`} className="font-medium text-[#2f6bff] hover:underline">
+            Ir al Marketplace
+          </Link>
+        </div>
+      )}
+      <div className={rows.length ? "divide-y divide-border/50 rounded-xl border border-border/60" : "hidden"}>
         {rows.map((r) => (
           <Link key={r.title} href={r.href} className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/30">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background">{r.icon}</span>
@@ -85,6 +95,11 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
           </Link>
         ))}
       </div>
+      {rows.length > 0 && (
+        <Link href={`/${tenantSlug}/marketplace`} className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-[#2f6bff] hover:underline">
+          Descubrir más módulos en el Marketplace <ArrowRight size={13} />
+        </Link>
+      )}
     </SettingsPage>
   );
 }
