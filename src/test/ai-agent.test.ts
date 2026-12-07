@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   createDocument: vi.fn(),
   issueInvoice: vi.fn(),
   sendOrLogEmail: vi.fn(),
+  sendDocumentEmail: vi.fn(async () => ({ success: true })),
   prisma: {
     invoice: { findFirst: vi.fn() },
     task: { findFirst: vi.fn(), updateMany: vi.fn(async () => ({ count: 1 })) },
@@ -39,7 +40,7 @@ vi.mock("@/features/invoicing/actions", () => ({
   updateDocument: vi.fn(),
   deleteDocument: vi.fn(),
   registerPayment: vi.fn(),
-  sendDocumentEmail: vi.fn(),
+  sendDocumentEmail: m.sendDocumentEmail,
   setQuoteStatus: vi.fn(),
   convertQuoteToInvoice: vi.fn(),
 }));
@@ -194,6 +195,22 @@ describe("assistant toolbox", () => {
     expect(m.issueInvoice).toHaveBeenCalledWith("acme", "i1");
     expect(m.sendOrLogEmail).toHaveBeenCalledWith("acme", expect.objectContaining({ to: "chiara@zanotta.it", mode: "send" }));
     expect(results.map((r) => r.ok)).toEqual([true, false]);
+  });
+});
+
+describe("documents by email", () => {
+  const billingCtx = { userId: "u1", tenant: { id: "t1", modules: ["billing"] }, membership: { role: "ADMIN", visibilityScope: "GLOBAL" } } as unknown as TenantContext;
+  it("attaches the PDF only when asked", async () => {
+    m.prisma.invoice.findFirst.mockResolvedValue({ id: "q1", kind: "QUOTE", status: "DRAFT", fullNumber: "P2026-0008", clientName: "Zanotta" });
+    const box = createToolbox("acme", billingCtx);
+    await box.execute("send_document_email", { id: "q1", to: "a@z.it", subject: "Presupuesto", body: "Hola" });
+    await box.execute("send_document_email", { id: "q1", to: "a@z.it", subject: "Presupuesto", body: "Hola", attach_pdf: true });
+    expect(box.pending.map((p) => p.label)).toEqual([
+      "Enviar presupuesto P2026-0008 · Zanotta a a@z.it (sin adjunto)",
+      "Enviar presupuesto P2026-0008 · Zanotta a a@z.it (con el PDF adjunto)",
+    ]);
+    await runPendingActions("acme", box.pending);
+    expect(m.sendDocumentEmail.mock.calls.map((c) => (c as unknown as [string, string, { attachPdf: boolean }])[2].attachPdf)).toEqual([false, true]);
   });
 });
 

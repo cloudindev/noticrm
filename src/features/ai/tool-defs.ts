@@ -18,7 +18,7 @@ export type PendingAction =
   | { kind?: "delete"; type: DeletableType; id: string; label: string }
   | { kind: "issue_invoice"; id: string; label: string }
   | { kind: "send_email"; label: string; to: string; subject: string; body: string; personId: string | null; companyId: string | null; leadId: string | null }
-  | { kind: "send_document"; id: string; label: string; to: string; subject: string; body: string };
+  | { kind: "send_document"; id: string; label: string; to: string; subject: string; body: string; attachPdf?: boolean };
 /** @deprecated name kept for older imports */
 export type PendingDeletion = PendingAction;
 
@@ -258,8 +258,11 @@ export const BILLING_TOOLS: AgentTool[] = [
   {
     name: "send_document_email",
     description:
-      "Prepara el envío por email de una factura emitida o un presupuesto al cliente (queda marcado como enviado). NO lo envía: el usuario lo revisa y confirma con un botón. Redacta asunto y mensaje completos. El PDF no se adjunta automáticamente: no digas que va adjunto.",
-    parameters: obj({ id: str, to: str, subject: str, body: str }, ["id", "to", "subject", "body"]),
+      "Prepara el envío por email de una factura emitida o un presupuesto al cliente (queda marcado como enviado). NO lo envía: el usuario lo revisa y confirma con un botón. Redacta asunto y mensaje completos. attach_pdf adjunta el PDF del documento: ponlo a true SOLO si el usuario pide adjuntarlo.",
+    parameters: obj(
+      { id: str, to: str, subject: str, body: str, attach_pdf: { type: "boolean", description: "Adjuntar el PDF (solo si el usuario lo pide)" } },
+      ["id", "to", "subject", "body"]
+    ),
   },
   {
     name: "list_emails",

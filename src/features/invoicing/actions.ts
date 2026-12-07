@@ -4,7 +4,9 @@ import { Prisma, type Invoice } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { actionError, requireActionContext, type TenantContext } from "@/lib/tenant";
 import { EMAIL_RE, assertEntityInTenant, logActivity, revalidateTenant } from "@/lib/crm";
-import { sendOrLogEmail } from "@/features/emails/actions";
+import { deliverEmail, type EmailAttachment } from "@/features/emails/send";
+import { buildPrintData, loadPrintableDoc, pdfFilename } from "./print-data";
+import { renderDocumentPdf } from "./pdf/render";
 import { IRPF_RATES, VAT_RATES, computeTotals, madridDay, madridYear, money, round2, type DocKind } from "./calc";
 import type { DocInput, LineInput } from "./types";
 import { ACTIVE_SIGNATURE_STATUSES } from "@/features/docufirma/types";
@@ -566,20 +568,31 @@ export async function convertQuoteToInvoice(tenantSlug: string, id: string) {
 export async function sendDocumentEmail(
   tenantSlug: string,
   id: string,
-  input: { to: string; subject: string; body: string; mode: "send" | "log" }
+  input: { to: string; subject: string; body: string; mode: "send" | "log"; attachPdf?: boolean }
 ) {
   try {
     const ctx = await billingContext(tenantSlug, { operation: "edit" });
     const doc = await prisma.invoice.findFirst({ where: { id, tenantId: ctx.tenant.id } });
     if (!doc) return { error: "Documento no encontrado" };
     if (doc.kind === "INVOICE" && doc.status === "DRAFT") return { error: "Emite la factura antes de enviarla" };
-    const res = await sendOrLogEmail(tenantSlug, {
+    const mode = input.mode === "log" ? "log" : "send";
+    // The PDF goes attached only when asked for (and only when actually sending).
+    let attachments: EmailAttachment[] | undefined;
+    if (input.attachPdf && mode === "send") {
+      const printable = await loadPrintableDoc(ctx.tenant.id, id);
+      if (!printable) return { error: "Documento no encontrado" };
+      const filename = pdfFilename(printable);
+      const pdf = await renderDocumentPdf(await buildPrintData(printable), { title: filename.replace(/\.pdf$/, "") });
+      attachments = [{ filename, content: pdf, contentType: "application/pdf" }];
+    }
+    const res = await deliverEmail(ctx, {
       companyId: doc.companyId,
       leadId: doc.leadId,
       to: input.to,
       subject: input.subject,
       body: input.body,
-      mode: input.mode === "log" ? "log" : "send",
+      mode,
+      attachments,
     });
     if ("error" in res) return { error: res.error ?? "No se pudo enviar el email" };
     const settings = doc.kind === "QUOTE" && doc.status === "DRAFT" ? await getBillingSettings(ctx.tenant.id) : null;

@@ -609,8 +609,10 @@ export function createToolbox(tenantSlug: string, ctx: TenantContext) {
       const subject = s(a.subject);
       const body = s(a.body);
       if (!to || !subject || !body) return fail("Faltan destinatario, asunto o mensaje");
-      pending.push({ kind: "send_document", id: d.id, label: `Enviar ${docRef(d)} a ${to}`, to, subject: subject.slice(0, 300), body: body.slice(0, 20000) });
-      return { awaiting_user_confirmation: `Enviar ${docRef(d)} a ${to}` };
+      const attachPdf = a.attach_pdf === true;
+      const label = `Enviar ${docRef(d)} a ${to}${attachPdf ? " (con el PDF adjunto)" : " (sin adjunto)"}`;
+      pending.push({ kind: "send_document", id: d.id, label, to, subject: subject.slice(0, 300), body: body.slice(0, 20000), attachPdf });
+      return { awaiting_user_confirmation: label };
     },
 
     // ---------------------------------------------------------------- Email
@@ -705,7 +707,8 @@ export async function runPendingActions(tenantSlug: string, items: PendingAction
   for (const it of items) {
     let res: { error?: string; success?: boolean };
     if (it.kind === "issue_invoice") res = await issueInvoice(tenantSlug, it.id);
-    else if (it.kind === "send_document") res = await sendDocumentEmail(tenantSlug, it.id, { to: it.to, subject: it.subject, body: it.body, mode: "send" });
+    else if (it.kind === "send_document")
+      res = await sendDocumentEmail(tenantSlug, it.id, { to: it.to, subject: it.subject, body: it.body, mode: "send", attachPdf: it.attachPdf === true });
     else if (it.kind === "send_email")
       res = await sendOrLogEmail(tenantSlug, { to: it.to, subject: it.subject, body: it.body, mode: "send", personId: it.personId, companyId: it.companyId, leadId: it.leadId });
     else if (it.type === "TASK") res = await deleteTask(tenantSlug, it.id);

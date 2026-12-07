@@ -26,6 +26,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -1068,9 +1069,11 @@ function EmailDialog(props: {
   defaultTo: string;
   subject: string;
   body: string;
-  onSend: (v: { to: string; subject: string; body: string; mode: "send" | "log" }) => Promise<boolean>;
+  onSend: (v: { to: string; subject: string; body: string; mode: "send" | "log"; attachPdf: boolean }) => Promise<boolean>;
 }) {
   const [to, setTo] = useState(props.defaultTo);
+  // Off by default: the PDF is attached only when the user asks for it.
+  const [attachPdf, setAttachPdf] = useState(false);
   const [subject, setSubject] = useState(props.subject);
   const [body, setBody] = useState(props.body);
   const [busy, setBusy] = useState(false);
@@ -1082,11 +1085,12 @@ function EmailDialog(props: {
       setTo(props.defaultTo);
       setSubject(props.subject);
       setBody(props.body);
+      setAttachPdf(false);
     }
   }
   const go = async (mode: "send" | "log") => {
     setBusy(true);
-    const ok = await props.onSend({ to, subject, body, mode });
+    const ok = await props.onSend({ to, subject, body, mode, attachPdf });
     setBusy(false);
     if (ok) props.onOpenChange(false);
   };
@@ -1103,9 +1107,13 @@ function EmailDialog(props: {
           <Field label="Asunto">
             <input className={inputCls} value={subject} onChange={(e) => setSubject(e.target.value)} />
           </Field>
-          <Field label="Mensaje" hint="El enlace requiere iniciar sesión en el CRM. Adjunta el PDF descargado si el cliente no tiene acceso.">
+          <Field label="Mensaje" hint="El enlace requiere iniciar sesión en el CRM: si el cliente no tiene acceso, adjunta el PDF.">
             <textarea rows={8} className={textareaCls} value={body} onChange={(e) => setBody(e.target.value)} />
           </Field>
+          <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+            <Checkbox checked={attachPdf} onCheckedChange={(v) => setAttachPdf(v === true)} className="h-4 w-4" />
+            Adjuntar el PDF
+          </label>
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" disabled={busy} onClick={() => go("log")}>
