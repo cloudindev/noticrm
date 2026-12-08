@@ -1,9 +1,8 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { prisma } from "@/lib/prisma";
-import { getPublicS3Url, getS3Client } from "@/lib/s3";
+import { canStorePublicImages, storePublicImage } from "@/lib/storage";
 import { revalidateTenant, EMAIL_RE } from "@/lib/crm";
 import { getStripe } from "@/lib/stripe";
 import { RATE_LIMITS, rateLimit, rateLimitMessage } from "@/lib/rate-limit";
@@ -27,27 +26,17 @@ async function uploadImage(formData: FormData, keyPrefix: string) {
   const ext = IMAGE_TYPES[file.type];
   if (!ext) throw new UserError("Formato no admitido. Usa PNG, JPG, GIF o WebP.");
   if (file.size > MAX_IMAGE_BYTES) throw new UserError("La imagen no puede superar los 5 MB.");
-  if (!process.env.S3_ACCESS_KEY || !process.env.S3_SECRET_KEY) {
+  if (!canStorePublicImages()) {
     throw new UserError("El almacenamiento de archivos no está configurado. No se pueden subir imágenes.");
   }
 
   const key = `${keyPrefix}-${Date.now()}.${ext}`;
   try {
-    await getS3Client().send(
-      new PutObjectCommand({
-        Bucket: process.env.S3_BUCKET_NAME || "principal-bucket-e10q",
-        Key: key,
-        Body: Buffer.from(await file.arrayBuffer()),
-        ContentType: file.type,
-      }),
-      // Fail fast when the storage endpoint is unreachable instead of hanging the request.
-      { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) }
-    );
+    return await storePublicImage({ key, body: Buffer.from(await file.arrayBuffer()), contentType: file.type, timeoutMs: S3_TIMEOUT_MS });
   } catch (err) {
-    console.error("S3 upload failed", err);
+    console.error("Image upload failed", err);
     throw new UserError("No se pudo subir la imagen al almacenamiento. Inténtalo de nuevo más tarde.");
   }
-  return getPublicS3Url(key);
 }
 
 function fail(err: unknown, fallback: string) {

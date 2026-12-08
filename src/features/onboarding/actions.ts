@@ -6,8 +6,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { actionError, requireActionContext } from "@/lib/tenant";
-import { getS3Client, getPublicS3Url } from "@/lib/s3";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { storePublicImage } from "@/lib/storage";
 import { after } from "next/server";
 import { createInvite } from "@/features/auth/server/invites";
 import { getAppUrl } from "@/features/auth/server/app-url";
@@ -31,18 +30,8 @@ async function uploadImage(file: File | null, keyPrefix: string): Promise<string
   const extension = IMAGE_TYPES[file.type];
   if (file.size > MAX_UPLOAD || !extension) return null;
   try {
-    const buffer = Buffer.from(await file.arrayBuffer());
     const key = `${keyPrefix}-${Date.now()}.${extension}`;
-    await getS3Client().send(
-      new PutObjectCommand({
-        Bucket: process.env["S3_BUCKET_NAME"] || "principal-bucket-4xd5",
-        Key: key,
-        Body: buffer,
-        ContentType: file.type,
-      }),
-      { abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) }
-    );
-    return getPublicS3Url(key);
+    return await storePublicImage({ key, body: Buffer.from(await file.arrayBuffer()), contentType: file.type, timeoutMs: UPLOAD_TIMEOUT_MS });
   } catch (err) {
     console.error("Image upload failed:", err);
     return null;

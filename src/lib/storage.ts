@@ -4,21 +4,24 @@ import { createHash } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { StoredFile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { deleteObjects, downloadObject, isSupabaseStorageConfigured, PRIVATE_BUCKET, PUBLIC_BUCKET, publicObjectUrl, safeObjectKey, uploadObject } from "@/lib/supabase-storage";
 
-// Private file storage for documents NotiCRM must keep (signed PDFs, evidence reports).
+// Private file storage for workspace files (documents, signed PDFs, evidence reports).
 //
 // Backend selection (STORAGE_BACKEND):
-//   - "auto" (default): S3 when credentials are set and the endpoint answers; on any S3 failure
-//     the file goes to Postgres (StoredFile.data) and S3 is skipped for 10 minutes.
-//   - "s3": S3 only (errors are thrown).
-//   - "db": Postgres only. Recommended on Vercel while S3_INTERNAL_ENDPOINT is a private IP.
+//   - "auto" (default): Supabase Storage when SUPABASE_SERVICE_ROLE_KEY is set, else S3 when its
+//     credentials are set; on any failure the file goes to Postgres (StoredFile.data) and the
+//     remote backend is skipped for 10 minutes.
+//   - "supabase" / "s3": that backend only (errors are thrown).
+//   - "db": Postgres only.
+// Rows remember their backend, so files written earlier (s3, db) keep working after a switch.
 // Files are never public: they are served by /api/files/[id] after checking workspace membership.
 
-type Backend = "s3" | "db";
+type Backend = "supabase" | "s3" | "db";
 export type StoredFileMeta = Omit<StoredFile, "data">;
 
-const S3_RETRY_AFTER_MS = 10 * 60_000;
-let s3FailedAt = 0;
+const RETRY_AFTER_MS = 10 * 60_000;
+let remoteFailedAt = 0;
 
 function s3Settings() {
   const endpoint = process.env.S3_INTERNAL_ENDPOINT?.trim() || process.env.S3_PUBLIC_ENDPOINT?.trim();
@@ -41,15 +44,22 @@ function s3Client(s: NonNullable<ReturnType<typeof s3Settings>>) {
   });
 }
 
+const storageMode = () => process.env.STORAGE_BACKEND?.trim().toLowerCase() || "auto";
+
 function preferredBackend(): Backend {
-  const mode = (process.env.STORAGE_BACKEND ?? "auto").trim().toLowerCase();
+  const mode = storageMode();
   if (mode === "db") return "db";
-  if (!s3Settings()) {
-    if (mode === "s3") throw new Error("STORAGE_BACKEND=s3 but the S3_* variables are incomplete");
-    return "db";
+  if (mode === "supabase") {
+    if (!isSupabaseStorageConfigured()) throw new Error("STORAGE_BACKEND=supabase but SUPABASE_SERVICE_ROLE_KEY is missing");
+    return "supabase";
   }
-  if (mode === "s3") return "s3";
-  return Date.now() - s3FailedAt < S3_RETRY_AFTER_MS ? "db" : "s3";
+  if (mode === "s3") {
+    if (!s3Settings()) throw new Error("STORAGE_BACKEND=s3 but the S3_* variables are incomplete");
+    return "s3";
+  }
+  const remote: Backend | null = isSupabaseStorageConfigured() ? "supabase" : s3Settings() ? "s3" : null;
+  if (!remote) return "db";
+  return Date.now() - remoteFailedAt < RETRY_AFTER_MS ? "db" : remote;
 }
 
 const safeName = (name: string) => name.replace(/[^\w.\-]+/g, "_").slice(0, 120) || "file";
@@ -57,19 +67,24 @@ const safeName = (name: string) => name.replace(/[^\w.\-]+/g, "_").slice(0, 120)
 /** Stores a file for a tenant and returns its metadata row (without the bytes). */
 export async function storeFile(input: { tenantId: string; key: string; filename: string; contentType: string; body: Buffer }): Promise<StoredFileMeta> {
   const sha256 = createHash("sha256").update(input.body).digest("hex");
-  const key = `tenants/${input.tenantId}/${input.key.replace(/^\/+/, "")}`;
+  const key = safeObjectKey(`tenants/${input.tenantId}/${input.key}`);
   const base = { tenantId: input.tenantId, key, filename: safeName(input.filename), contentType: input.contentType, size: input.body.length, sha256 };
   const select = { id: true, tenantId: true, backend: true, key: true, filename: true, contentType: true, size: true, sha256: true, createdAt: true } as const;
 
-  if (preferredBackend() === "s3") {
-    const s = s3Settings()!;
+  const backend = preferredBackend();
+  if (backend !== "db") {
     try {
-      await s3Client(s).send(new PutObjectCommand({ Bucket: s.bucket, Key: key, Body: input.body, ContentType: input.contentType }));
-      return prisma.storedFile.create({ data: { ...base, backend: "s3" }, select });
+      if (backend === "supabase") {
+        await uploadObject({ bucket: PRIVATE_BUCKET(), key, body: input.body, contentType: input.contentType });
+      } else {
+        const s = s3Settings()!;
+        await s3Client(s).send(new PutObjectCommand({ Bucket: s.bucket, Key: key, Body: input.body, ContentType: input.contentType }));
+      }
+      return prisma.storedFile.create({ data: { ...base, backend }, select });
     } catch (err) {
-      if ((process.env.STORAGE_BACKEND ?? "auto").trim().toLowerCase() === "s3") throw err;
-      s3FailedAt = Date.now();
-      console.warn(`[storage] S3 upload failed (${(err as Error)?.name ?? "error"}); falling back to Postgres for 10 min`);
+      if (storageMode() !== "auto") throw err;
+      remoteFailedAt = Date.now();
+      console.warn(`[storage] ${backend} upload failed (${(err as Error)?.message ?? "error"}); falling back to Postgres for 10 min`);
     }
   }
   return prisma.storedFile.create({ data: { ...base, backend: "db", data: input.body }, select });
@@ -82,6 +97,7 @@ export async function readFile(file: Pick<StoredFile, "id" | "backend" | "key">)
     if (!row?.data) throw new Error("Stored file has no data");
     return Buffer.from(row.data);
   }
+  if (file.backend === "supabase") return downloadObject(PRIVATE_BUCKET(), file.key);
   const s = s3Settings();
   if (!s) throw new Error("S3 is not configured");
   const res = await s3Client(s).send(new GetObjectCommand({ Bucket: s.bucket, Key: file.key }));
@@ -96,6 +112,14 @@ export async function readFile(file: Pick<StoredFile, "id" | "backend" | "key">)
 export async function deleteStoredFiles(tenantId: string, ids: string[]) {
   if (!ids.length) return;
   const files = await prisma.storedFile.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true, backend: true, key: true } });
+  const inSupabase = files.filter((x) => x.backend === "supabase").map((f) => f.key);
+  if (inSupabase.length) {
+    try {
+      await deleteObjects(PRIVATE_BUCKET(), inSupabase);
+    } catch (err) {
+      console.warn(`[storage] could not delete Supabase objects: ${(err as Error)?.message ?? "error"}`);
+    }
+  }
   const s = s3Settings();
   for (const f of files.filter((x) => x.backend === "s3")) {
     if (!s) break;
@@ -116,3 +140,25 @@ export const currentStorageBackend = (): Backend => {
     return "db";
   }
 };
+
+/**
+ * Stores a public image (avatars, workspace logos) and returns its URL: Supabase's public bucket
+ * when configured, else the legacy public S3 bucket. Throws when no backend can take it.
+ */
+export async function storePublicImage(input: { key: string; body: Buffer; contentType: string; timeoutMs?: number }): Promise<string> {
+  if (isSupabaseStorageConfigured()) {
+    const key = safeObjectKey(input.key);
+    await uploadObject({ bucket: PUBLIC_BUCKET(), key, body: input.body, contentType: input.contentType, public: true, timeoutMs: input.timeoutMs });
+    return publicObjectUrl(PUBLIC_BUCKET(), key);
+  }
+  const s = s3Settings();
+  if (!s) throw new Error("No storage configured for images");
+  await s3Client(s).send(new PutObjectCommand({ Bucket: s.bucket, Key: input.key, Body: input.body, ContentType: input.contentType }), {
+    abortSignal: AbortSignal.timeout(input.timeoutMs ?? 20_000),
+  });
+  const base = (process.env.S3_PUBLIC_ENDPOINT?.trim() || s.endpoint).replace(/\/$/, "");
+  return `${base}/${s.bucket}/${input.key}`;
+}
+
+/** True when some backend other than Postgres can take public images. */
+export const canStorePublicImages = () => isSupabaseStorageConfigured() || Boolean(s3Settings());
