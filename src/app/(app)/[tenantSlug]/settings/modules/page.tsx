@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Blocks, PenLine, Receipt, Webhook } from "lucide-react";
+import { ArrowRight, Blocks, FolderOpen, PenLine, Receipt, Webhook } from "lucide-react";
 import { isAdmin, requirePageContext } from "@/lib/tenant";
 import { isDocuFirmaConfigured } from "@/lib/docufirma/config";
 import { SettingsPage } from "@/features/settings/components/settings-page";
@@ -32,6 +32,14 @@ export default async function ModulesSettingsPage({ params }: { params: Promise<
   const billingOn = isBillingInstalled(ctx.tenant);
 
   const all = [
+    {
+      icon: <FolderOpen size={18} className="text-amber-500" />,
+      title: "Gestor documental",
+      description: "Documentos en empresas y oportunidades. 1 GB incluido, ampliable.",
+      status: "Incluido",
+      on: true,
+      href: `/${tenantSlug}/settings/modules/docs`,
+    },
     {
       icon: <Receipt size={18} className="text-[#2f6bff]" />,
       title: "Facturación",

@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes, MessageCircle, HardDrive } from "lucide-react";
+import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes, MessageCircle, HardDrive, FolderOpen } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +60,7 @@ export function SettingsSidebar({
       title: "Módulos",
       links: [
         ...(isAdmin ? [{ href: `${base}/modules`, label: "Módulos instalados", icon: Blocks, keywords: "módulos marketplace instalar facturación firma" }] : []),
+        { href: `${base}/modules/docs`, label: "Gestor documental", icon: FolderOpen, keywords: "gestor documental documentos archivos espacio almacenamiento gb ampliar pack cuota límite" },
         ...(isAdmin && modules.esign
           ? [{ href: `${base}/modules/docufirma`, label: "Firma electrónica", icon: PenLine, keywords: "firma electrónica docufirma firmar presupuestos sms plan pro packs" }]
           : []),

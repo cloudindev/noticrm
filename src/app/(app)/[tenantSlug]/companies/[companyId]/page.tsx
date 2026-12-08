@@ -13,6 +13,7 @@ import { neighbours } from "@/features/records/nav";
 import { getLeadDocuments } from "@/features/leads/documents-server";
 import { driveEnabled, driveStateFor } from "@/features/gdrive/server";
 import { RecordDocuments } from "@/features/leads/components/lead-documents";
+import { storageSummary } from "@/features/storage/server";
 
 export default async function CompanyDetailPage({ params }: { params: Promise<{ tenantSlug: string; companyId: string }> }) {
   const { tenantSlug, companyId } = await params;
@@ -48,6 +49,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
   const nav = neighbours(order.map((c) => c.id), company.id);
   const perms = permissionsFor(ctx.membership);
   const drive = await driveStateFor(ctx, { type: "COMPANY", id: company.id }, `/${tenantSlug}/companies/${company.id}`);
+  const storage = await storageSummary(ctx.tenant);
 
   const { people, leads, categories: companyCategories, ...fields } = company;
 
@@ -114,6 +116,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
               currentUserId={ctx.userId}
               emptyText="Esta empresa no tiene documentos todavía."
               drive={drive}
+              storage={storage}
             />
           ),
         },

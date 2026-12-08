@@ -138,6 +138,15 @@ model Tenant {
   // Raw Stripe subscription status: trialing, active, past_due, canceled, unpaid, incomplete...
   subscriptionStatus     String?
 
+  // Document storage (Gestor documental): 1 GB included + an optional paid pack (separate Stripe subscription).
+  storagePackGb          Int       @default(0)
+  storageSubscriptionId  String?   @unique
+  storageStatus          String?
+  storageRenewsAt        DateTime?
+  storageCancelAt        DateTime?
+  // When the admins were emailed that the workspace passed 75% of its space (reset below it).
+  storageWarnedAt        DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

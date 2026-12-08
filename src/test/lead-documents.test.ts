@@ -14,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: m.prisma }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/storage", () => ({ storeFile: m.storeFile, deleteStoredFiles: m.deleteStoredFiles }));
+vi.mock("@/features/storage/server", () => ({ storageLimitError: vi.fn(async () => null), checkStorageWarning: vi.fn(async () => {}) }));
 vi.mock("@/lib/crm", () => ({ assertEntityInTenant: vi.fn(async () => {}), logActivity: m.logActivity, revalidateTenant: vi.fn() }));
 vi.mock("@/lib/tenant", async () => {
   const real = await vi.importActual<typeof import("@/lib/tenant")>("@/lib/tenant");

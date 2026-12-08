@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import type { PlanTier } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
+import { applyStorageSubscription, isStorageSubscription } from "@/features/storage/server";
 
 type SubscriptionLike = Stripe.Subscription & { current_period_end?: number };
 
@@ -21,6 +22,16 @@ function subscriptionFields(sub: SubscriptionLike) {
     subscriptionStatus: sub.status,
     planTier: tier,
   };
+}
+
+/** The invoice's subscription: `subscription` on older API versions, `parent.subscription_details` on newer ones. */
+function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const raw = invoice as unknown as {
+    subscription?: string | { id: string } | null;
+    parent?: { subscription_details?: { subscription?: string | { id: string } | null } | null } | null;
+  };
+  const s = raw.subscription ?? raw.parent?.subscription_details?.subscription ?? null;
+  return typeof s === "string" ? s : s?.id ?? null;
 }
 
 const customerIdOf = (c: string | Stripe.Customer | Stripe.DeletedCustomer | null) => (typeof c === "string" ? c : c?.id ?? null);
@@ -67,6 +78,12 @@ export async function POST(req: Request) {
         const sub = (await stripe.subscriptions.retrieve(
           typeof session.subscription === "string" ? session.subscription : session.subscription.id
         )) as SubscriptionLike;
+        // Storage packs are their own subscription: they never touch the plan's fields.
+        if (session.metadata?.kind === "storage" || isStorageSubscription(sub)) {
+          await applyStorageSubscription(sub);
+          await prisma.tenant.updateMany({ where: { id: tenantId, stripeCustomerId: null }, data: { stripeCustomerId: customerIdOf(session.customer) } });
+          break;
+        }
         await prisma.tenant.update({
           where: { id: tenantId },
           data: { ...subscriptionFields(sub), stripeCustomerId: customerIdOf(session.customer) },
@@ -77,6 +94,10 @@ export async function POST(req: Request) {
       case "customer.subscription.created":
       case "customer.subscription.updated": {
         const sub = event.data.object as SubscriptionLike;
+        if (isStorageSubscription(sub)) {
+          await applyStorageSubscription(sub);
+          break;
+        }
         const tenant = await tenantFor(sub);
         if (!tenant) break;
         // Ignore updates for an older subscription once the workspace has a newer live one.
@@ -88,6 +109,11 @@ export async function POST(req: Request) {
       case "customer.subscription.deleted": {
         // Cancelling never deletes data: the workspace goes back to trial/unpaid (read-only once the trial is over).
         const sub = event.data.object as SubscriptionLike;
+        if (isStorageSubscription(sub)) {
+          // Without the pack the space goes back to 1 GB; documents are kept (new uploads wait for room).
+          await applyStorageSubscription(sub);
+          break;
+        }
         const tenant = await tenantFor(sub);
         if (!tenant) break;
         if (tenant.stripeSubscriptionId && tenant.stripeSubscriptionId !== sub.id) break;
@@ -108,6 +134,10 @@ export async function POST(req: Request) {
         const invoice = event.data.object as Stripe.Invoice;
         const customerId = customerIdOf(invoice.customer);
         if (!customerId) break;
+        // A failed storage-pack payment only affects the pack (Stripe retries; the subscription
+        // events then move it to past_due/canceled), never the plan.
+        const subId = invoiceSubscriptionId(invoice);
+        if (subId && (await prisma.tenant.count({ where: { storageSubscriptionId: subId } }))) break;
         await prisma.tenant.updateMany({
           where: { stripeCustomerId: customerId, stripeSubscriptionId: { not: null } },
           data: { subscriptionStatus: "past_due" },

@@ -5,6 +5,7 @@ const m = vi.hoisted(() => {
     findUnique: vi.fn(),
     update: vi.fn(async () => ({})),
     updateMany: vi.fn(async () => ({ count: 1 })),
+    count: vi.fn(async () => 0),
     delete: vi.fn(),
     deleteMany: vi.fn(),
   };

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { actionError, ownerScope, permissionsFor, requireActionContext } from "@/lib/tenant";
 import { assertEntityInTenant, logActivity, revalidateTenant } from "@/lib/crm";
 import { deleteStoredFiles, storeFile } from "@/lib/storage";
+import { checkStorageWarning, storageLimitError } from "@/features/storage/server";
 import { formatBytes, MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_RECORD, MAX_DOCUMENTS_PER_UPLOAD, type DocumentOwner } from "./documents";
 
 const SECTION = { LEAD: "leads", COMPANY: "companies" } as const;
@@ -26,6 +27,8 @@ export async function uploadDocuments(tenantSlug: string, owner: DocumentOwner, 
     if (files.some((f) => f.size === 0)) return { error: "Hay un archivo vacío" };
     const existing = await prisma.leadDocument.count({ where: { tenantId: ctx.tenant.id, ...link } });
     if (existing + files.length > MAX_DOCUMENTS_PER_RECORD) return { error: `Se admiten como máximo ${MAX_DOCUMENTS_PER_RECORD} documentos por registro` };
+    const noRoom = await storageLimitError(ctx.tenant, files.reduce((n, f) => n + f.size, 0));
+    if (noRoom) return { error: noRoom };
 
     for (const f of files) {
       const name = (f.name || "documento").trim().slice(0, 200);
@@ -44,6 +47,7 @@ export async function uploadDocuments(tenantSlug: string, owner: DocumentOwner, 
       }
       await logActivity({ tenantId: ctx.tenant.id, entityType: owner.type, entityId: owner.id, type: "DOCUMENT_ADDED", actorId: ctx.userId, summary: `subió el documento «${name}»` });
     }
+    await checkStorageWarning(ctx.tenant.id);
     revalidateTenant(tenantSlug);
     return { success: true, count: files.length };
   } catch (err) {
@@ -79,6 +83,7 @@ export async function deleteLeadDocument(tenantSlug: string, documentId: string)
     if (doc.uploadedById !== ctx.userId && !permissionsFor(ctx.membership).canDelete) return { error: "Solo quien lo subió o alguien con permiso para eliminar puede borrarlo" };
 
     await deleteStoredFiles(ctx.tenant.id, [doc.fileId]);
+    await checkStorageWarning(ctx.tenant.id);
     await logActivity({ tenantId: ctx.tenant.id, entityType: owner.type, entityId: owner.id, type: "DOCUMENT_DELETED", actorId: ctx.userId, summary: `eliminó el documento «${doc.name}»` });
     revalidateTenant(tenantSlug);
     return { success: true };

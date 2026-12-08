@@ -1,32 +1,16 @@
 "use server";
 
-import { headers } from "next/headers";
 import type Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 import { actionError, requireActionContext } from "@/lib/tenant";
 import { billingState } from "./plans";
 import { ensureSeatPrice } from "./server/seat-price";
+import { ensureStripeCustomer, originUrl, startCheckout } from "./server/checkout";
 
 const NOT_CONFIGURED = "Los pagos no están configurados en este entorno.";
 /** Stripe rejects a subscription trial_end less than 48 hours in the future. */
 const MIN_TRIAL_END_MS = 48 * 60 * 60 * 1000 + 5 * 60 * 1000;
-
-/** Browser-safe key for Stripe.js (Embedded Checkout). Null when missing or malformed → hosted Checkout. */
-function stripePublishableKey() {
-  const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
-  return key && /^pk_(live|test)_[A-Za-z0-9]+$/.test(key) ? key : null;
-}
-
-async function originUrl() {
-  const h = await headers();
-  const raw = h.get("origin") || h.get("referer") || process.env.NEXT_PUBLIC_APP_URL || "https://noticrm.com";
-  try {
-    return new URL(raw).origin;
-  } catch {
-    return "https://noticrm.com";
-  }
-}
 
 /** Starts a Stripe Checkout for the single NotiCRM plan, one seat per workspace member. */
 export async function createCheckoutSessionAction(tenantSlug: string) {
@@ -42,16 +26,7 @@ export async function createCheckoutSessionAction(tenantSlug: string) {
       return { error: "Este espacio ya tiene una suscripción activa. Gestiónala desde el portal de Stripe." };
     }
 
-    let customerId = ctx.tenant.stripeCustomerId;
-    if (!customerId) {
-      const customer = await stripe.customers.create({
-        email: ctx.userEmail || undefined,
-        name: ctx.tenant.name,
-        metadata: { tenantId: ctx.tenant.id },
-      });
-      customerId = customer.id;
-      await prisma.tenant.update({ where: { id: ctx.tenant.id }, data: { stripeCustomerId: customerId } });
-    }
+    const customerId = await ensureStripeCustomer(stripe, ctx.tenant, ctx.userEmail);
 
     // Volume-tiered price (49/41/39/35 € per seat): Checkout's inline price_data can't express
     // tiers, so the price lives in Stripe and is created the first time it's needed.
@@ -82,29 +57,8 @@ export async function createCheckoutSessionAction(tenantSlug: string) {
     };
 
     // Embedded Checkout (a modal inside NotiCRM) when the publishable key is configured; otherwise
-    // the hosted Stripe page as before, so nothing breaks while the key is missing.
-    const publishableKey = stripePublishableKey();
-    if (publishableKey) {
-      const session = await stripe.checkout.sessions.create({
-        ...params,
-        // The client pins API 2025-01-27.acacia, where the value is "embedded" (the v22 SDK types only
-        // know the renamed "embedded_page" of newer API versions).
-        ui_mode: "embedded" as unknown as Stripe.Checkout.SessionCreateParams["ui_mode"],
-        // Only redirect-based payment methods (3DS, bank apps) leave the modal; they come back here.
-        redirect_on_completion: "if_required",
-        return_url: `${billingPath}?success=true&session_id={CHECKOUT_SESSION_ID}`,
-      });
-      if (!session.client_secret) return { error: "Stripe no devolvió la sesión de pago" };
-      return { success: true as const, mode: "embedded" as const, clientSecret: session.client_secret, publishableKey };
-    }
-
-    const session = await stripe.checkout.sessions.create({
-      ...params,
-      success_url: `${billingPath}?success=true`,
-      cancel_url: `${billingPath}?canceled=true`,
-    });
-    if (!session.url) return { error: "Stripe no devolvió una URL de pago" };
-    return { success: true as const, mode: "redirect" as const, url: session.url };
+    // the hosted Stripe page, so nothing breaks while the key is missing.
+    return await startCheckout(stripe, params, billingPath);
   } catch (err) {
     return actionError(err, "No se pudo iniciar el pago");
   }

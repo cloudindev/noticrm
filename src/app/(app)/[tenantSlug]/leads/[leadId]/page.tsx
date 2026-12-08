@@ -11,6 +11,7 @@ import { parsePendingContact } from "@/features/leads/pending-contact";
 import { getLeadDocuments } from "@/features/leads/documents-server";
 import { driveEnabled, driveStateFor } from "@/features/gdrive/server";
 import { RecordDocuments } from "@/features/leads/components/lead-documents";
+import { storageSummary } from "@/features/storage/server";
 import { isBillingInstalled, listSelect, toListItem } from "@/features/invoicing/server";
 import { RecordBillingTab } from "@/features/invoicing/components/record-billing-tab";
 import Link from "next/link";
@@ -41,6 +42,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
   ]);
   const perms = permissionsFor(ctx.membership);
   const drive = await driveStateFor(ctx, { type: "LEAD", id: leadId }, `/${tenantSlug}/leads/${leadId}`);
+  const storage = await storageSummary(ctx.tenant);
 
   const { company, person, emails, pendingContact, ...fields } = lead;
 
@@ -112,6 +114,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ ten
               owner={{ type: "LEAD", id: lead.id }}
               emptyText="Esta oportunidad no tiene documentos todavía."
               drive={drive}
+              storage={storage}
               documents={documents}
               canUpload={perms.canEdit}
               canDeleteAny={perms.canDelete}

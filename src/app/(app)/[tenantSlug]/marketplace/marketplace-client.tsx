@@ -21,6 +21,7 @@ import { setBillingModule } from "@/features/invoicing/actions";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
 import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
+import { formatPackPrice, INCLUDED_STORAGE_GB, STORAGE_PACKS } from "@/features/storage/plans";
 import { GoogleDriveLogo, GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 
 const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Prospectos"];
@@ -36,6 +37,8 @@ type Mod = {
   features?: string[];
   /** The icon is a full brand mark (own background): render it without the bordered tile. */
   brandLogo?: boolean;
+  /** Price list shown on the card. */
+  pricing?: { title: string; rows: { label: string; price: string }[] };
 };
 
 const MODULES: Mod[] = [
@@ -78,6 +81,10 @@ const MODULES: Mod[] = [
     brandLogo: true,
     available: true,
     features: ["Pestaña Documentos en empresas y oportunidades", "Vista previa de PDF e imágenes", "Archivos privados del espacio de trabajo"],
+    pricing: {
+      title: `${INCLUDED_STORAGE_GB} GB incluido · Amplía el espacio`,
+      rows: STORAGE_PACKS.map((p) => ({ label: `+${p.gb} GB`, price: `${formatPackPrice(p.price)}/mes` })),
+    },
   },
   {
     id: "chatgpt",
@@ -345,6 +352,20 @@ export function MarketplaceClient({
                       ))}
                     </ul>
                   )}
+                  {mod.pricing && (
+                    <div className="mt-4 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
+                      <p className="text-[12px] font-semibold text-foreground">{mod.pricing.title}</p>
+                      <ul className="mt-1.5 space-y-1 text-[12.5px]">
+                        {mod.pricing.rows.map((r) => (
+                          <li key={r.label} className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">{r.label}</span>
+                            <span className="font-medium tabular-nums">{r.price}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">IVA no incluido.</p>
+                    </div>
+                  )}
                 </div>
                 <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/40 bg-muted/10 px-6 py-4">
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{mod.category}</div>
@@ -368,10 +389,10 @@ export function MarketplaceClient({
                     )
                   ) : mod.id === "docs" ? (
                     <Link
-                      href={`/${tenantSlug}/companies`}
+                      href={`/${tenantSlug}/settings/modules/docs`}
                       className="inline-flex h-7 items-center gap-1 rounded-md border border-border/60 px-2.5 text-[0.8rem] font-medium hover:bg-muted"
                     >
-                      Abrir <ArrowRight size={13} />
+                      Espacio y precios <ArrowRight size={13} />
                     </Link>
                   ) : mod.id === "gdrive" ? (
                     <Link

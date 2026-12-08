@@ -3,7 +3,7 @@
 import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Download, ExternalLink, FileImage, FileSpreadsheet, FileText, FolderOpen, Loader2, Paperclip, Plus, Trash2, Unlink, Upload } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, FileImage, FileSpreadsheet, FileText, FolderOpen, Loader2, Paperclip, Plus, Trash2, Unlink, Upload } from "lucide-react";
 import { GoogleDriveLogo } from "@/components/brand-logos";
 import { attachDriveFiles, createDriveFolder, getDrivePickerConfig, unlinkDriveFile, uploadToDrive } from "@/features/gdrive/actions";
 import { pickDriveFiles } from "@/features/gdrive/components/drive-picker";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/lib/crm-client";
 import { deleteLeadDocument, uploadDocuments } from "../document-actions";
+import { formatPackPrice, formatStorage, STORAGE_PACKS } from "@/features/storage/plans";
 import { formatBytes, isPreviewable, MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_UPLOAD, type DocumentOwner, type LeadDocumentDTO } from "../documents";
 
 function DocIcon({ doc }: { doc: LeadDocumentDTO }) {
@@ -135,6 +136,7 @@ export function RecordDocuments({
   compact = false,
   emptyText,
   drive,
+  storage,
 }: {
   tenantSlug: string;
   owner: DocumentOwner;
@@ -146,6 +148,8 @@ export function RecordDocuments({
   emptyText?: string;
   /** Google Drive module (installed and configured): this member's connection and the record's folder. */
   drive?: { connected: boolean; folderUrl: string | null; connectHref: string };
+  /** The workspace's document space: from 75% a warning links to the packs. */
+  storage?: { usedBytes: number; limitBytes: number; warn: boolean; full: boolean };
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -233,8 +237,29 @@ export function RecordDocuments({
   const limit = compact && !all ? 5 : documents.length;
   const shown = documents.slice(0, limit);
 
+  const storageWarning = canUpload && storage?.warn && (
+    <div
+      className={cn(
+        "flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px]",
+        storage.full
+          ? "border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+          : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+      )}
+    >
+      <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+      <p className="min-w-0 flex-1">
+        {storage.full ? "Espacio de documentos lleno" : "Te queda poco espacio para documentos"}: {formatStorage(storage.usedBytes)} de {formatStorage(storage.limitBytes)}.{" "}
+        {!compact && `Amplíalo desde ${formatPackPrice(STORAGE_PACKS[0].price)} al mes. `}
+        <Link href={`/${tenantSlug}/settings/modules/docs`} className="font-semibold underline underline-offset-2">
+          Ampliar espacio
+        </Link>
+      </p>
+    </div>
+  );
+
   return (
     <div className={cn("space-y-3", compact && dragging && "rounded-xl ring-2 ring-[#2f6bff]/40")} {...(compact ? dropProps : {})}>
+      {storageWarning}
       {canUpload && !compact && (
         <div
           {...dropProps}
