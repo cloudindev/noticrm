@@ -13,7 +13,7 @@ const day = (d: Date) => d.toLocaleDateString("es-ES", { day: "numeric", month: 
 export default async function InvoicesSettingsPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = await params;
   const ctx = await requirePageContext(tenantSlug);
-  const description = "Facturas de tu suscripción a NotiCRM y de los packs de espacio, emitidas por Cloudin Hosting S.L.";
+  const description = "Facturas de tu suscripción a NotiCRM.";
   if (!isAdmin(ctx.membership)) {
     return (
       <SettingsPage icon={<FileText size={16} />} title="Facturas" description={description}>
