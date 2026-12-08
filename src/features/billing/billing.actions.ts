@@ -7,6 +7,7 @@ import { actionError, requireActionContext } from "@/lib/tenant";
 import { billingState } from "./plans";
 import { ensureSeatPrice } from "./server/seat-price";
 import { ensureStripeCustomer, originUrl, startCheckout } from "./server/checkout";
+import { ensureSpanishVatRate } from "@/features/platform-billing/server";
 
 const NOT_CONFIGURED = "Los pagos no están configurados en este entorno.";
 /** Stripe rejects a subscription trial_end less than 48 hours in the future. */
@@ -33,6 +34,8 @@ export async function createCheckoutSessionAction(tenantSlug: string) {
     const lineItem: NonNullable<Stripe.Checkout.SessionCreateParams["line_items"]>[number] = {
       price: await ensureSeatPrice(stripe),
       quantity: seats,
+      // 21 % IVA on top for Spanish billing addresses (see ensureSpanishVatRate).
+      dynamic_tax_rates: [await ensureSpanishVatRate(stripe)],
     };
 
     // Paying during the free trial keeps the remaining free days (Stripe needs trial_end ≥ 48h ahead).

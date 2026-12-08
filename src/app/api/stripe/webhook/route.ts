@@ -4,6 +4,7 @@ import type { PlanTier } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 import { applyStorageSubscription, isStorageSubscription } from "@/features/storage/server";
+import { issuePlatformInvoice } from "@/features/platform-billing/server";
 
 type SubscriptionLike = Stripe.Subscription & { current_period_end?: number };
 
@@ -127,6 +128,13 @@ export async function POST(req: Request) {
             planTier: "TRIAL",
           },
         });
+        break;
+      }
+
+      case "invoice.paid": {
+        // Our own numbered invoice (NOTI-…) for every payment: plan renewals, seat changes, storage packs.
+        const invoice = event.data.object as Stripe.Invoice;
+        if (invoice.id) await issuePlatformInvoice(stripe, invoice.id);
         break;
       }
 

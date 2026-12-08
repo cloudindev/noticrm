@@ -114,6 +114,7 @@ model Tenant {
   docufirma         DocuFirmaAccount?
   signatureRequests SignatureRequest[]
   storedFiles       StoredFile[]
+  platformInvoices  PlatformInvoice[]
 
   // Web forms module (Contact Form 7 → leads)
   webForms WebFormEndpoint[]
@@ -1022,4 +1023,44 @@ model DriveFolder {
   company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
+}
+
+// ------------------------------ NotiCRM's own invoices (subscription payments) ------------------------------
+
+// Invoice issued by Cloudin Hosting S.L. to a workspace for a Stripe payment (plan or storage pack).
+// Stripe only charges; numbering (NOTI-10101…) and the legal content live here. Amounts in cents.
+model PlatformInvoice {
+  id              String   @id @default(cuid())
+  tenantId        String
+  number          Int      @unique
+  fullNumber      String   @unique
+  issueDate       DateTime @default(now())
+  // When the payment was collected (fecha de operación).
+  operationDate   DateTime
+  stripeInvoiceId String   @unique
+  kind            String // plan | storage
+  periodStart     DateTime?
+  periodEnd       DateTime?
+  // Customer snapshot at the time of the payment (from Stripe's invoice).
+  customerName    String
+  customerTaxId   String?
+  customerAddress String?
+  customerEmail   String?
+  customerCountry String?
+  lines           Json // [{ description, quantity, unitCents, amountCents }]
+  subtotalCents   Int
+  discountCents   Int      @default(0)
+  taxBaseCents    Int
+  vatRate         Float
+  vatCents        Int
+  totalCents      Int
+  currency        String   @default("eur")
+  // Legal note when no VAT is charged (reverse charge, not subject…).
+  taxNote         String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, issueDate])
 }

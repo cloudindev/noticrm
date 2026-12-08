@@ -8,6 +8,7 @@ import { revalidateTenant } from "@/lib/crm";
 import { ensureStripeCustomer, originUrl, startCheckout } from "@/features/billing/server/checkout";
 import { packIsLive, storagePack } from "./plans";
 import { applyStorageSubscription, ensureStoragePrice } from "./server";
+import { ensureSpanishVatRate } from "@/features/platform-billing/server";
 
 const NOT_CONFIGURED = "Los pagos no están configurados en este entorno.";
 
@@ -50,7 +51,7 @@ export async function buyStoragePack(tenantSlug: string, gb: number) {
       customer,
       customer_update: { name: "auto", address: "auto" },
       mode: "subscription",
-      line_items: [{ price, quantity: 1 }],
+      line_items: [{ price, quantity: 1, dynamic_tax_rates: [await ensureSpanishVatRate(stripe)] }],
       metadata,
       subscription_data: { metadata },
       tax_id_collection: { enabled: true },

@@ -53,7 +53,7 @@ export default async function BillingSettingsPage({
     <SettingsPage
       icon={<CreditCard size={16} />}
       title="Suscripción"
-      description={`Un único plan con todo incluido, por usuario y mes + IVA: cuanto más grande es el equipo, menos pagas por cada usuario.`}
+      description="Un único plan con todo incluido, por usuario y mes: cuanto más grande es el equipo, menos pagas por cada usuario."
     >
       <div className="space-y-3 mb-6 empty:hidden">
         {success && (
@@ -155,17 +155,11 @@ export default async function BillingSettingsPage({
       </section>
 
       <section className="mt-8 text-[13px] text-muted-foreground space-y-2">
-        <p>
-          Los métodos de pago, las facturas de NotiCRM y la cancelación se gestionan en el portal seguro de Stripe. Si cancelas, tus datos
-          se conservan: el espacio pasa a modo solo lectura hasta que vuelvas a activar la suscripción.
-        </p>
         {!admin && <p>Solo los administradores del espacio de trabajo pueden gestionar la suscripción.</p>}
         <p>
-          ¿Buscas la facturación a tus clientes? Está en el módulo <span className="text-foreground">Facturación</span>, que se activa desde el{" "}
-          <Link href={`/${tenantSlug}/marketplace`} className="text-[#2f6bff] hover:underline">
-            marketplace
+          <Link href={`/${tenantSlug}/settings/invoices`} className="font-medium text-[#2f6bff] hover:underline">
+            Ver facturas de la suscripción
           </Link>
-          .
         </p>
       </section>
     </SettingsPage>

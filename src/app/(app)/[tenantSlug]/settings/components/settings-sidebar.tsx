@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes, MessageCircle, HardDrive, FolderOpen } from "lucide-react";
+import { ArrowLeft, Search, User, Mail, CreditCard, Building, Users, Sparkles, Blocks, PenLine, Webhook, Shapes, MessageCircle, HardDrive, FolderOpen, FileText } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +54,7 @@ export function SettingsSidebar({
         { href: `${base}/company-types`, label: "Tipos de empresa", icon: Shapes, keywords: "tipos de empresa categorías subcategorías subtipos clientes proveedores marcas clasificar etiquetas" },
         { href: `${base}/ai`, label: "Inteligencia artificial", icon: Sparkles, keywords: "inteligencia artificial ia ai api key claude chatgpt gemini modelo" },
         { href: `${base}/billing`, label: "Suscripción", icon: CreditCard, keywords: "suscripción plan planes precio prueba pago tarjeta stripe usuarios asientos facturas cancelar activar upgrade" },
+        { href: `${base}/invoices`, label: "Facturas", icon: FileText, keywords: "facturas recibos pagos suscripción descargar pdf iva cloudin" },
       ],
     },
     {
