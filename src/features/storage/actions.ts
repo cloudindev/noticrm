@@ -89,14 +89,3 @@ export async function getStoragePackAction(tenantSlug: string) {
     return actionError(err, "No se pudo comprobar el espacio");
   }
 }
-
-/** Admin-only: tests the file storage for real and says where new files go. */
-export async function testStorageAction(tenantSlug: string) {
-  try {
-    await requireActionContext(tenantSlug, { adminOnly: true });
-    const { storageDiagnostics } = await import("@/lib/storage");
-    return { success: true as const, ...(await storageDiagnostics()) };
-  } catch (err) {
-    return actionError(err, "No se pudo probar el almacenamiento");
-  }
-}
