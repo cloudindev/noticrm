@@ -90,12 +90,29 @@ export async function storeFile(input: { tenantId: string; key: string; filename
   return prisma.storedFile.create({ data: { ...base, backend: "db", data: input.body }, select });
 }
 
-/** Reads a stored file's bytes from its backend. */
+/**
+ * Files kept in Postgres (written while no storage was available) move to Supabase Storage the
+ * next time they're read, and their bytes leave the database. Best-effort: on failure they stay.
+ */
+async function moveToSupabase(file: Pick<StoredFile, "id" | "key">, bytes: Buffer, contentType: string) {
+  if (storageMode() === "db" || !isSupabaseStorageConfigured()) return;
+  try {
+    const key = safeObjectKey(file.key);
+    await uploadObject({ bucket: PRIVATE_BUCKET(), key, body: bytes, contentType });
+    await prisma.storedFile.update({ where: { id: file.id }, data: { backend: "supabase", key, data: null } });
+  } catch (err) {
+    console.warn(`[storage] could not move ${file.id} to Supabase: ${(err as Error)?.message ?? "error"}`);
+  }
+}
+
+/** Reads a stored file's bytes from its backend (a Postgres-kept file moves to Supabase on the way). */
 export async function readFile(file: Pick<StoredFile, "id" | "backend" | "key">): Promise<Buffer> {
   if (file.backend === "db") {
-    const row = await prisma.storedFile.findUnique({ where: { id: file.id }, select: { data: true } });
+    const row = await prisma.storedFile.findUnique({ where: { id: file.id }, select: { data: true, contentType: true } });
     if (!row?.data) throw new Error("Stored file has no data");
-    return Buffer.from(row.data);
+    const bytes = Buffer.from(row.data);
+    await moveToSupabase(file, bytes, row.contentType);
+    return bytes;
   }
   if (file.backend === "supabase") return downloadObject(PRIVATE_BUCKET(), file.key);
   const s = s3Settings();

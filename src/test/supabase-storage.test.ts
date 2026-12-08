@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
     storedFile: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: "sf1", ...data })),
       findUnique: vi.fn(),
+      update: vi.fn(async () => ({})),
       findMany: vi.fn(),
       deleteMany: vi.fn(async () => ({ count: 1 })),
     },
@@ -87,6 +88,20 @@ describe("Supabase Storage backend", () => {
     expect(del[0]).toBe(`https://${REF}.supabase.co/storage/v1/object/noticrm-files`);
     expect(JSON.parse(del[1].body as string)).toEqual({ prefixes: ["tenants/t1/a.pdf"] });
     expect(m.prisma.storedFile.deleteMany).toHaveBeenCalledWith({ where: { tenantId: "t1", id: { in: ["sf1"] } } });
+  });
+
+  it("a file kept in Postgres moves to Supabase when it's read, and its bytes leave the database", async () => {
+    m.prisma.storedFile.findUnique.mockResolvedValue({ data: Buffer.from("jpeg"), contentType: "image/jpeg" });
+    expect((await readFile({ id: "sf9", backend: "db", key: "tenants/t1/leads/l1/foto.jpeg" })).toString()).toBe("jpeg");
+    expect(calls().some(([u, i]) => i.method === "POST" && u.endsWith("/object/noticrm-files/tenants/t1/leads/l1/foto.jpeg"))).toBe(true);
+    expect(m.prisma.storedFile.update).toHaveBeenCalledWith({ where: { id: "sf9" }, data: { backend: "supabase", key: "tenants/t1/leads/l1/foto.jpeg", data: null } });
+
+    // If the upload fails the file stays in Postgres and is still served.
+    vi.clearAllMocks();
+    m.prisma.storedFile.findUnique.mockResolvedValue({ data: Buffer.from("jpeg"), contentType: "image/jpeg" });
+    fetchMock.mockImplementation(async () => new Response("down", { status: 503 }));
+    expect((await readFile({ id: "sf9", backend: "db", key: "k.jpeg" })).toString()).toBe("jpeg");
+    expect(m.prisma.storedFile.update).not.toHaveBeenCalled();
   });
 
   it("public images go to the public bucket and return its public URL", async () => {
