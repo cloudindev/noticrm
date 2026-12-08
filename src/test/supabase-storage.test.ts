@@ -109,6 +109,12 @@ describe("Supabase Storage backend", () => {
     expect(url).toBe(`https://${REF}.supabase.co/storage/v1/object/public/noticrm-public/avatars/u1-1.png`);
   });
 
+  it("a leftover STORAGE_BACKEND=db doesn't keep files out of Supabase", async () => {
+    vi.stubEnv("STORAGE_BACKEND", "db");
+    const row = await storeFile({ tenantId: "t1", key: "d.pdf", filename: "d.pdf", contentType: "application/pdf", body: Buffer.from("1") });
+    expect(row.backend).toBe("supabase");
+  });
+
   it("without a key it stays on Postgres", async () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     const row = await storeFile({ tenantId: "t1", key: "c.pdf", filename: "c.pdf", contentType: "application/pdf", body: Buffer.from("1") });

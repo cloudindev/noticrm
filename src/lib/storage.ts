@@ -13,7 +13,7 @@ import { deleteObjects, downloadObject, isSupabaseStorageConfigured, PRIVATE_BUC
 //     credentials are set; on any failure the file goes to Postgres (StoredFile.data) and the
 //     remote backend is skipped for 10 minutes.
 //   - "supabase" / "s3": that backend only (errors are thrown).
-//   - "db": Postgres only.
+//   - "db": Postgres instead of S3 (Supabase Storage is still used when its key is set).
 // Rows remember their backend, so files written earlier (s3, db) keep working after a switch.
 // Files are never public: they are served by /api/files/[id] after checking workspace membership.
 
@@ -48,7 +48,8 @@ const storageMode = () => process.env.STORAGE_BACKEND?.trim().toLowerCase() || "
 
 function preferredBackend(): Backend {
   const mode = storageMode();
-  if (mode === "db") return "db";
+  // "db" was set on Vercel to skip an unreachable S3: it never keeps files out of Supabase Storage.
+  if (mode === "db" && !isSupabaseStorageConfigured()) return "db";
   if (mode === "supabase") {
     if (!isSupabaseStorageConfigured()) throw new Error("STORAGE_BACKEND=supabase but SUPABASE_SERVICE_ROLE_KEY is missing");
     return "supabase";
@@ -82,7 +83,7 @@ export async function storeFile(input: { tenantId: string; key: string; filename
       }
       return prisma.storedFile.create({ data: { ...base, backend }, select });
     } catch (err) {
-      if (storageMode() !== "auto") throw err;
+      if (storageMode() === "supabase" || storageMode() === "s3") throw err;
       remoteFailedAt = Date.now();
       console.warn(`[storage] ${backend} upload failed (${(err as Error)?.message ?? "error"}); falling back to Postgres for 10 min`);
     }
@@ -95,7 +96,7 @@ export async function storeFile(input: { tenantId: string; key: string; filename
  * next time they're read, and their bytes leave the database. Best-effort: on failure they stay.
  */
 async function moveToSupabase(file: Pick<StoredFile, "id" | "key">, bytes: Buffer, contentType: string) {
-  if (storageMode() === "db" || !isSupabaseStorageConfigured()) return;
+  if (!isSupabaseStorageConfigured()) return;
   try {
     const key = safeObjectKey(file.key);
     await uploadObject({ bucket: PRIVATE_BUCKET(), key, body: bytes, contentType });
