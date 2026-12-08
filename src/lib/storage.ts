@@ -179,3 +179,24 @@ export async function storePublicImage(input: { key: string; body: Buffer; conte
 
 /** True when some backend other than Postgres can take public images. */
 export const canStorePublicImages = () => isSupabaseStorageConfigured() || Boolean(s3Settings());
+
+/**
+ * Admin diagnostics: which backend new files go to, and a real write/read/delete round trip
+ * against Supabase Storage (reports the error instead of falling back).
+ */
+export async function storageDiagnostics(): Promise<{ backend: Backend; supabaseKey: boolean; ok: boolean; detail: string }> {
+  const backend = currentStorageBackend();
+  const supabaseKey = isSupabaseStorageConfigured();
+  if (!supabaseKey) return { backend, supabaseKey, ok: false, detail: "Falta SUPABASE_SERVICE_ROLE_KEY en este entorno: los archivos se guardan en la base de datos." };
+  const key = `_diagnostics/check-${Date.now()}.txt`;
+  try {
+    await uploadObject({ bucket: PRIVATE_BUCKET(), key, body: Buffer.from("ok"), contentType: "text/plain", timeoutMs: 15_000 });
+    const back = await downloadObject(PRIVATE_BUCKET(), key);
+    await deleteObjects(PRIVATE_BUCKET(), [key]);
+    if (back.toString() !== "ok") return { backend, supabaseKey, ok: false, detail: "Supabase devolvió un contenido distinto al subido." };
+    remoteFailedAt = 0;
+    return { backend: currentStorageBackend(), supabaseKey, ok: true, detail: `Supabase Storage funciona (bucket «${PRIVATE_BUCKET()}»).` };
+  } catch (err) {
+    return { backend, supabaseKey, ok: false, detail: (err as Error)?.message ?? "Error desconocido" };
+  }
+}

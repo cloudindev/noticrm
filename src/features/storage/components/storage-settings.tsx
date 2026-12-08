@@ -7,7 +7,7 @@ import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmbeddedCheckoutDialog } from "@/components/app/embedded-checkout-dialog";
 import { cn } from "@/lib/utils";
-import { buyStoragePack, cancelStoragePack, getStoragePackAction } from "../actions";
+import { buyStoragePack, cancelStoragePack, getStoragePackAction, testStorageAction } from "../actions";
 import { formatPackPrice, formatStorage, INCLUDED_STORAGE_GB, STORAGE_PACKS } from "../plans";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -39,6 +39,14 @@ export function StorageSettings({ tenantSlug, storage, isAdmin, paymentsReady }:
   const [busy, setBusy] = useState<number | "cancel" | "keep" | null>(null);
   const [checkout, setCheckout] = useState<{ clientSecret: string; publishableKey: string; gb: number } | null>(null);
   const pct = Math.min(100, Math.round((storage.usedBytes / storage.limitBytes) * 100));
+  const [diag, setDiag] = useState<{ ok: boolean; text: string } | "busy" | null>(null);
+  const LABEL = { supabase: "Supabase Storage", s3: "S3", db: "Base de datos" } as const;
+  const testStorage = async () => {
+    setDiag("busy");
+    const res = await testStorageAction(tenantSlug);
+    if ("error" in res) return setDiag({ ok: false, text: res.error });
+    setDiag({ ok: res.ok, text: `Destino de los archivos nuevos: ${LABEL[res.backend]}. ${res.detail}` });
+  };
 
   const waitForPack = async (gb: number) => {
     const id = toast.loading("Activando el espacio…");
@@ -178,6 +186,15 @@ export function StorageSettings({ tenantSlug, storage, isAdmin, paymentsReady }:
               {busy === "cancel" && <Loader2 size={13} className="animate-spin" />} Cancelar pack
             </Button>
           )}
+        </section>
+      )}
+
+      {isAdmin && (
+        <section className="flex flex-wrap items-center gap-3 text-[13px]">
+          <Button variant="outline" size="sm" disabled={diag === "busy"} onClick={testStorage}>
+            {diag === "busy" && <Loader2 size={13} className="animate-spin" />} Probar almacenamiento
+          </Button>
+          {diag && diag !== "busy" && <p className={cn("min-w-0 flex-1 break-words", diag.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>{diag.text}</p>}
         </section>
       )}
 
