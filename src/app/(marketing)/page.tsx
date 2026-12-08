@@ -732,13 +732,7 @@ function Pricing() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-                Todos los usuarios pagan el precio de tu tramo. Precios al mes, IVA no incluido.
-              </p>
             </div>
-            <p className="mt-5 text-[14px] leading-relaxed text-muted-foreground">
-              Prueba {TRIAL_DAYS} días gratis, sin tarjeta. Si no continúas, tus datos se conservan en modo solo lectura.
-            </p>
             <div className="mt-8 md:mt-auto md:pt-8">
               <Link href="/register" className={cn(primaryLink, "h-11 w-full px-5 text-[15px]")}>
                 Empieza gratis
@@ -762,9 +756,6 @@ function Pricing() {
                 </CheckItem>
               ))}
             </ul>
-            <p className="mt-6 border-t border-border pt-4 text-[12.5px] leading-relaxed text-muted-foreground">
-              El consumo de IA lo cobra tu proveedor (con tu clave) y la firma electrónica se paga aparte a DocuFirma.
-            </p>
           </div>
         </div>
       </Container>
