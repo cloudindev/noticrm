@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 const m = vi.hoisted(() => ({
   prisma: {
     platformInvoice: { findUnique: vi.fn(), findMany: vi.fn(async () => []), aggregate: vi.fn(), create: vi.fn() },
-    tenant: { findUnique: vi.fn(async () => ({ id: "t1" })) },
+    tenant: { findUnique: vi.fn(async (): Promise<{ id: string } | null> => ({ id: "t1" })) },
     $transaction: vi.fn(),
   },
 }));

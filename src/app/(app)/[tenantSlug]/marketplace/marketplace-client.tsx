@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import {
   ArrowRight,
   Check,
-  ClipboardList,
   FolderOpen,
   Plus,
   Receipt,
@@ -21,7 +20,7 @@ import { setBillingModule } from "@/features/invoicing/actions";
 import { DocuFirmaLogo } from "@/features/docufirma/components/docufirma-logo";
 import { ChatGptLogo } from "@/features/chatgpt/components/chatgpt-logo";
 import { AiAppLogo } from "@/features/chatgpt/components/app-logo";
-import { formatPackPrice, INCLUDED_STORAGE_GB, STORAGE_PACKS } from "@/features/storage/plans";
+import { INCLUDED_STORAGE_GB } from "@/features/storage/plans";
 import { GoogleDriveLogo, GoogleLogo, MetaLogo, MicrosoftLogo, SlackLogo, WordPressLogo } from "@/components/brand-logos";
 
 const CATEGORIES = ["Todos", "Productividad", "Integraciones", "Prospectos"];
@@ -37,8 +36,6 @@ type Mod = {
   features?: string[];
   /** The icon is a full brand mark (own background): render it without the bordered tile. */
   brandLogo?: boolean;
-  /** Price list shown on the card. */
-  pricing?: { title: string; rows: { label: string; price: string }[] };
 };
 
 const MODULES: Mod[] = [
@@ -80,11 +77,7 @@ const MODULES: Mod[] = [
     ),
     brandLogo: true,
     available: true,
-    features: ["Pestaña Documentos en empresas y oportunidades", "Vista previa de PDF e imágenes", "Archivos privados del espacio de trabajo"],
-    pricing: {
-      title: `${INCLUDED_STORAGE_GB} GB incluido · Amplía el espacio`,
-      rows: STORAGE_PACKS.map((p) => ({ label: `+${p.gb} GB`, price: `${formatPackPrice(p.price)}/mes` })),
-    },
+    features: ["Pestaña Documentos en empresas y oportunidades", "Vista previa de PDF e imágenes", "Archivos privados del espacio de trabajo", `${INCLUDED_STORAGE_GB} GB incluido`],
   },
   {
     id: "chatgpt",
@@ -193,18 +186,6 @@ const MODULES: Mod[] = [
     icon: (
       <span className="flex size-[46px] items-center justify-center rounded-[13px] border border-border/50 bg-white shadow-sm">
         <MetaLogo className="size-7" />
-      </span>
-    ),
-    brandLogo: true,
-  },
-  {
-    id: "forms",
-    title: "Constructor de Formularios",
-    description: "Crea formularios de contacto personalizados e insértalos fácilmente en tu sitio web.",
-    category: "Prospectos",
-    icon: (
-      <span className="flex size-[46px] items-center justify-center rounded-[13px] bg-orange-500 text-white">
-        <ClipboardList size={24} />
       </span>
     ),
     brandLogo: true,
@@ -351,20 +332,6 @@ export function MarketplaceClient({
                         </li>
                       ))}
                     </ul>
-                  )}
-                  {mod.pricing && (
-                    <div className="mt-4 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-                      <p className="text-[12px] font-semibold text-foreground">{mod.pricing.title}</p>
-                      <ul className="mt-1.5 space-y-1 text-[12.5px]">
-                        {mod.pricing.rows.map((r) => (
-                          <li key={r.label} className="flex items-center justify-between gap-2">
-                            <span className="text-muted-foreground">{r.label}</span>
-                            <span className="font-medium tabular-nums">{r.price}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">IVA no incluido.</p>
-                    </div>
                   )}
                 </div>
                 <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/40 bg-muted/10 px-6 py-4">
