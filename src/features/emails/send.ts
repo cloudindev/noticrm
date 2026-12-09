@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ownerScope, type TenantContext } from "@/lib/tenant";
 import { EMAIL_RE, assertEntityInTenant, logActivity } from "@/lib/crm";
 import { RATE_LIMITS, rateLimitAll, rateLimitMessage } from "@/lib/rate-limit";
+import { sendFromMailbox } from "@/features/mailbox/server/providers";
 
 const FROM = process.env.EMAIL_FROM || "NotiCRM <no-reply@noticrm.cloudin.pro>";
 
@@ -43,28 +44,44 @@ export async function deliverEmail(ctx: TenantContext, input: DeliverEmailInput)
 
   let status = "LOGGED";
   let sendError: string | null = null;
+  // With a connected mailbox, emails leave from the member's own address (and land in their Sent folder).
+  const mailbox = input.mode === "send" ? await prisma.emailAccount.findUnique({ where: { tenantId_userId: { tenantId: ctx.tenant.id, userId: ctx.userId } } }) : null;
+  let fromAddress = ctx.userEmail;
+  let messageId: string | null = null;
   if (input.mode === "send") {
-    if (!process.env.RESEND_API_KEY) {
+    if (!mailbox && !process.env.RESEND_API_KEY) {
       return { error: "El envío de emails no está configurado (falta RESEND_API_KEY)." };
     }
-    // Anti-spam: NotiCRM's sending domain must not become an open relay.
+    // Anti-spam: NotiCRM must not become an open relay.
     const limited = await rateLimitAll([
       [RATE_LIMITS.emailSendUser, ctx.userId],
       [RATE_LIMITS.emailSendTenant, ctx.tenant.id],
     ]);
     if (!limited.ok) return { error: rateLimitMessage(limited.retryAfterMs) };
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    const { error } = await resend.emails.send({
-      from: FROM,
-      to,
-      subject,
-      replyTo: ctx.userEmail ?? undefined,
-      html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6;white-space:pre-wrap">${escapeHtml(body)}</div>`,
-      text: body,
-      ...(attachments.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })) } : {}),
-    });
-    status = error ? "FAILED" : "SENT";
-    sendError = error?.message ?? null;
+    const html = `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6;white-space:pre-wrap">${escapeHtml(body)}</div>`;
+    if (mailbox) {
+      try {
+        ({ messageId } = await sendFromMailbox(mailbox, { to, subject, text: body, html, attachments }));
+        fromAddress = mailbox.email;
+        status = "SENT";
+      } catch (err) {
+        status = "FAILED";
+        sendError = (err as Error)?.message ?? "error desconocido";
+      }
+    } else {
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const { error } = await resend.emails.send({
+        from: FROM,
+        to,
+        subject,
+        replyTo: ctx.userEmail ?? undefined,
+        html,
+        text: body,
+        ...(attachments.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })) } : {}),
+      });
+      status = error ? "FAILED" : "SENT";
+      sendError = error?.message ?? null;
+    }
   }
 
   const attachedNote = attachments.length ? `\n\n[Adjuntos: ${attachments.map((a) => a.filename).join(", ")}]` : "";
@@ -77,11 +94,12 @@ export async function deliverEmail(ctx: TenantContext, input: DeliverEmailInput)
       authorId: ctx.userId,
       direction: input.direction ?? "OUTBOUND",
       status,
-      fromEmail: input.direction === "INBOUND" ? to : ctx.userEmail,
+      fromEmail: input.direction === "INBOUND" ? to : fromAddress,
       toEmail: input.direction === "INBOUND" ? ctx.userEmail : to,
       subject,
       body: `${body}${attachedNote}`,
       sentAt: new Date(),
+      ...(status === "SENT" && mailbox ? { messageId, accountId: mailbox.id } : {}),
     },
   });
 

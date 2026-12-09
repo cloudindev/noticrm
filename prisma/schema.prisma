@@ -22,6 +22,7 @@ model User {
   passwordHash  String?
   accounts      Account[]
   sessions      Session[]
+  emailAccounts EmailAccount[]
   memberships   Membership[]
   sentInvites   Invite[]     @relation("UserInvites")
 
@@ -115,6 +116,7 @@ model Tenant {
   signatureRequests SignatureRequest[]
   storedFiles       StoredFile[]
   platformInvoices  PlatformInvoice[]
+  emailAccounts     EmailAccount[]
 
   // Web forms module (Contact Form 7 → leads)
   webForms WebFormEndpoint[]
@@ -434,8 +436,12 @@ model EmailActivity {
   subject   String
   body      String   @db.Text
   sentAt    DateTime
+  // Mailbox sync: the message's RFC Message-ID (dedupes the copies synced by several members) and the account it came from.
+  messageId String?
+  accountId String?
 
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account EmailAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
   person  Person?  @relation(fields: [personId], references: [id], onDelete: Cascade)
   company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
@@ -444,6 +450,49 @@ model EmailActivity {
   createdAt DateTime @default(now())
 
   @@index([tenantId, sentAt])
+  @@unique([tenantId, messageId])
+}
+
+// A member's mailbox connected to NotiCRM (one per member and workspace): Gmail, Microsoft 365 or IMAP/POP3 + SMTP.
+// Secrets are encrypted with secret-box (AUTH_SECRET). Emails with known contacts are imported into EmailActivity.
+model EmailAccount {
+  id          String  @id @default(cuid())
+  tenantId    String
+  userId      String
+  provider    String // gmail | microsoft | imap | pop3
+  email       String
+  displayName String?
+
+  // IMAP / POP3 + SMTP
+  incomingHost   String?
+  incomingPort   Int?
+  incomingSecure Boolean @default(true)
+  smtpHost       String?
+  smtpPort       Int?
+  smtpSecure     Boolean @default(true)
+  username       String?
+  passwordEnc    String?
+
+  // OAuth (Gmail, Microsoft 365)
+  refreshTokenEnc String?
+  accessTokenEnc  String?
+  accessExpiresAt DateTime?
+
+  // Provider cursor (IMAP uids per folder, POP3 seen UIDLs, last synced date…).
+  syncState  Json?
+  status     String    @default("active") // active | error
+  lastError  String?
+  lastSyncAt DateTime?
+  syncingAt  DateTime?
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emails EmailActivity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, userId])
 }
 
 // Notes attached to any record (COMPANY, PERSON, LEAD)

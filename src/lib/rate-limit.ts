@@ -57,6 +57,9 @@ export const RATE_LIMITS = {
   csvImport: { name: "csv-import:user", limit: 10, windowMs: HOUR },
   emailSendUser: { name: "email-send:user", limit: 30, windowMs: HOUR },
   emailSendTenant: { name: "email-send:tenant", limit: 200, windowMs: DAY },
+  // Connecting a mailbox logs in to a user-given server: not a credential-testing proxy.
+  mailboxConnectUser: { name: "mailbox-connect:user", limit: 8, windowMs: HOUR },
+  mailboxSyncUser: { name: "mailbox-sync:user", limit: 30, windowMs: HOUR },
   inviteSendTenant: { name: "invite-send:tenant", limit: 50, windowMs: DAY },
   // Public web form endpoint (/api/inbound/cf7/{token}), keyed by endpoint id.
   webFormEndpoint: { name: "webform:endpoint", limit: 30, windowMs: MIN },

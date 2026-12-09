@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/app/app-sidebar";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
 import { TrialBanner } from "@/features/billing/components/trial-banner";
 import { billingState } from "@/features/billing/plans";
+import { syncMailboxInBackground } from "@/features/mailbox/server/auto-sync";
 
 export default async function AppLayout({
   children,
@@ -17,6 +18,8 @@ export default async function AppLayout({
   const { tenantSlug } = await params;
   const ctx = await requirePageContext(tenantSlug);
   const m = ctx.membership;
+  // New emails with contacts land in the CRM without waiting for the daily sync.
+  syncMailboxInBackground(ctx.tenant.id, ctx.userId);
 
   const [user, memberships, openTasks] = await Promise.all([
     prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true, email: true, image: true } }),

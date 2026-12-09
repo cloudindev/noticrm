@@ -258,8 +258,11 @@ export function EmailsInbox({
           </div>
 
           <div className="border-t border-border/60 px-4 py-3 text-[11px] text-muted-foreground leading-relaxed">
-            <span className="font-medium text-foreground">Sincronización con Gmail y Outlook: próximamente.</span> Por ahora puedes enviar
-            emails desde NotiCRM o registrar los que envíes o recibas desde tu correo.
+            Conecta tu buzón (Gmail, Microsoft 365, IMAP o POP3) en{" "}
+            <Link href={`/${tenantSlug}/settings/emails`} className="font-medium text-foreground hover:underline">
+              Ajustes → Cuentas de email
+            </Link>{" "}
+            para enviar desde tu dirección y guardar aquí los emails con tus contactos.
           </div>
         </div>
 

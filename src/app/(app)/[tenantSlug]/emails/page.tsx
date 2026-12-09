@@ -5,6 +5,7 @@ import { canAccess, isAdmin, permissionsFor, requirePageContext } from "@/lib/te
 import { personName } from "@/lib/crm";
 import { EmailsInbox, type InboxEmail } from "@/features/emails/components/emails-inbox";
 import { isAiReady } from "@/features/ai/providers/types";
+import { syncMailboxInBackground } from "@/features/mailbox/server/auto-sync";
 
 export const metadata = { title: "Correos | NotiCRM" };
 
@@ -14,6 +15,8 @@ export default async function EmailsPage({ params }: { params: Promise<{ tenantS
   const { tenantSlug } = await params;
   const ctx = await requirePageContext(tenantSlug);
   const m = ctx.membership;
+  // New emails with contacts land in the CRM without waiting for the daily sync.
+  syncMailboxInBackground(ctx.tenant.id, ctx.userId);
 
   // Members restricted to their own records only see emails they wrote or that hang off records they own.
   const scoped = !isAdmin(m) && m.visibilityScope === "OWNED";
